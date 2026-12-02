@@ -1,0 +1,1008 @@
+openapi: 3.1.0
+
+# ============================================================================
+# Tipos canónicos compartidos por TODOS los dominios (propuesta §5.6, §5.12).
+#
+# Este archivo no publica rutas: es una biblioteca de `components` que los demás
+# contratos referencian con `$ref` relativo, por ejemplo
+#
+#     $ref: '../../comun/v1/canonico.yaml#/components/schemas/Problem'
+#
+# Cambiar algo de acá **exige revisión de diseño** (§5.12): lo referencian nueve
+# dominios, así que un cambio incompatible los rompe todos a la vez. Agregar un
+# tipo nuevo, en cambio, no afecta a nadie que no lo use.
+#
+# ⚠️ `configuration/v1/openapi.yaml` todavía NO referencia este archivo:
+# tiene sus copias embebidas desde antes de que existiera, y migrarlo implica
+# ajustar `tests/test_contrato.py`, que hoy lee los esquemas de ese YAML sin
+# resolver `$ref`. Está anotado en `contratos/PENDIENTES.md` §3.
+# ============================================================================
+
+info:
+  title: DGA · tipos canónicos
+  version: 1.0.0-draft
+  summary: Tipos compartidos por todos los dominios de la API canónica de la DGA.
+  description: |
+    No es una API: es la biblioteca de tipos que los contratos de dominio referencian.
+    Si estás buscando endpoints, elegí un dominio en el selector de arriba.
+
+    Define tres familias:
+
+    - **Envoltura de colección** — `Collection`. Toda colección de la API responde
+      `{ items: [ … ], size, page, pages, total }`, con paginación por offset.
+    - **Tiempo** — `Validity` (vigencia de negocio, en días, **plana dentro del recurso**)
+      y `Audit` (auditoría del registro, con hora, **fuera del recurso**: va en la sección
+      de auditorías). Son cosas distintas y el contrato no las mezcla ni en el mismo
+      cuerpo.
+    - **Errores** — `Problem`, RFC 9457 con las extensiones `code` y `trace`, y el
+      catálogo completo de respuestas de error en `components/responses`.
+
+    ### Convenciones transversales (revisión del arquitecto, 15-10-2026)
+
+    Tres decisiones que no viven en ningún esquema porque son de todos, y que estaban
+    resueltas caso a caso hasta esta revisión:
+
+    1. **El cuerpo de una petición es un esquema propio, partido del recurso.** Cuando un
+       `POST`, `PUT` o `PATCH` recibe menos campos de los que devuelve —porque el servidor
+       pone el resto—, se define un tipo aparte (`ParameterItemDefinition`, `CaseFiling`,
+       `ProcedureVersionDefinition`) y el recurso se compone de él con `allOf`. **No** se
+       usa `readOnly: true` sobre los campos del servidor ni se reusa el recurso completo:
+       las tres formas funcionan y mezclarlas es el problema. Partir expresa en el tipo qué
+       puede mandar un cliente y produce una clase con nombre en los clientes generados.
+    2. **Las fechas de un ítem son cinco** —`createdAt`, `updatedAt`, `deletedAt`,
+       `validatedAt`, `expiredAt`—, **con una excepción nombrada**: donde dos instantes
+       distintos conviven en el mismo objeto y el genérico colisionaría, el campo conserva
+       su nombre de negocio. Son exactamente cinco y no crecen sin una decisión:
+       `Notification.sentAt` y `readAt`, `Deadline.dueAt` y `suspendedSince`, y
+       `Document.uploadedAt`. Cualquier fecha nueva usa uno de los cinco genéricos.
+    3. **Ninguna fecha viaja en `null`**: si el origen no la registra, la clave se omite.
+  contact:
+    name: Arquitectura DGA
+  license:
+    name: CC BY 4.0
+    identifier: CC-BY-4.0
+
+paths: {}
+
+components:
+
+  # --------------------------------------------------------------------------
+  # Parámetros de consulta comunes
+  # --------------------------------------------------------------------------
+  parameters:
+
+    Size:
+      name: size
+      in: query
+      required: false
+      description: |
+        Tamaño de página. Pedir más que el tope del servicio **no es un error**: se
+        recorta y `size` informa el valor realmente aplicado, porque un cliente que pide
+        10.000 está diciendo "todos".
+      schema:
+        type: integer
+        minimum: 1
+        default: 200
+      example: 200
+
+    PageNumber:
+      name: page
+      in: query
+      required: false
+      description: |
+        Página a devolver, **empezando en 1**. Es 1-based y no 0-based porque es el mismo
+        número que el paginador le muestra al usuario.
+
+        Una página más allá de la última devuelve 200 con `items` vacío. No es 404:
+        quedarse sin elementos es el final normal de un recorrido. Lo que sí es **422** es
+        `page: 0` — un campo que no cumple el contrato (§5.8).
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: |
+        `ETag` de una copia que el cliente ya tiene. Si sigue vigente, la respuesta es
+        304 sin cuerpo.
+      schema:
+        type: string
+      example: '"7b1f9a52c3d84e6f0a1b2c3d4e5f6071"'
+
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        `ETag` de la versión que el cliente leyó. Obligatorio en toda escritura sobre un
+        recurso existente (§5.9): si otro proceso lo modificó entre medio, la respuesta es
+        412 y no una actualización perdida.
+      schema:
+        type: string
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave única de la petición, generada por el cliente. Obligatoria en todo `POST`
+        que cree un expediente, una transición, un pago o una actuación (§5.9).
+        Reintentar con la misma clave devuelve la respuesta original — sin esto, un doble
+        clic en «Enviar» crea dos expedientes.
+      schema:
+        type: string
+        format: uuid
+
+  # --------------------------------------------------------------------------
+  # Cabeceras
+  # --------------------------------------------------------------------------
+  headers:
+
+    ETag:
+      description: Validador de caché de esta representación. Cambia si cambia el cuerpo.
+      schema:
+        type: string
+
+    CacheControl:
+      description: Política de caché de la respuesta.
+      schema:
+        type: string
+
+    RetryAfter:
+      description: Segundos sugeridos antes de reintentar.
+      schema:
+        type: string
+      example: '30'
+
+    Location:
+      description: Ruta canónica del recurso recién creado.
+      schema:
+        type: string
+
+  # --------------------------------------------------------------------------
+  # Respuestas de error. §5.8 fija la tabla completa de códigos HTTP.
+  #
+  # **El catálogo está completo a propósito** (revisión del 07-10-2026, pedido del
+  # arquitecto: «httpd.cat → tipo de errores, documentarlos todos»). Acá están TODOS los
+  # códigos que un consumidor de esta API puede recibir, incluidos los que no emite
+  # ningún dominio sino el gateway. Cada operación referencia **solo los que puede
+  # devolver**: publicar en una ruta un código que nunca llega es el mismo error que
+  # omitir uno que sí llega — un cliente generado maneja ramas muertas y confía en que
+  # las que faltan no existen.
+  #
+  # | Estado | Quién lo emite | Cuándo |
+  # |---|---|---|
+  # | 304 | el dominio | `If-None-Match` coincide: la copia del cliente sigue vigente |
+  # | 400 | el dominio | La petición **no se puede interpretar**: JSON que no parsea, query string ilegible, cuerpo vacío donde se exige uno |
+  # | 401 | el gateway | Falta el token o no es válido |
+  # | 403 | el dominio | El token vale pero el usuario está fuera de ámbito (§5.10) |
+  # | 404 | el dominio | No existe, o no se le puede confirmar su existencia al solicitante |
+  # | 405 | el gateway | El método no está publicado en esa ruta |
+  # | 409 | el dominio | La regla de negocio lo impide |
+  # | 412 | el dominio | `If-Match` no coincide: otro proceso modificó el recurso (§5.9) |
+  # | 415 | el dominio | `Content-Type` distinto de `application/json` en una operación con cuerpo |
+  # | 422 | el dominio | **Un campo no cumple el contrato**: tipo, formato, requerido ausente, fuera de `enum`, fuera de rango, o inconsistente con el dominio. Lleva `errors[]` |
+  # | 429 | el gateway | Se superó el límite de peticiones |
+  # | 500 | el dominio | Error no controlado |
+  # | 503 | el dominio | Un legado detrás de una ACL no responde. Lleva `Retry-After` |
+  #
+  # **La frontera 400 / 422 es la que más se rompe al escribir un OpenAPI.** No es «forma
+  # vs. contenido»: es **«no pude leer la petición» vs. «la leí y un campo está mal»**. Un
+  # `size=abc`, un `page=0` o un requerido ausente son 422 y no 400, porque el servidor
+  # entendió perfectamente la petición y puede decir exactamente qué campo falla — que es
+  # para lo que existe `errors[].field`. El 400 queda para lo que ni siquiera llega a ser
+  # un campo. Es la lectura de RFC 9110 §15.5.1 y §15.5.21.
+  # --------------------------------------------------------------------------
+  responses:
+
+    NotModified:
+      description: |
+        La copia del cliente sigue vigente. Sin cuerpo, con el `ETag` — sin él, una caché
+        intermedia no sabría qué representación acaba de revalidar (RFC 9110).
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+
+    BadRequest:
+      description: |
+        **La petición no se puede interpretar.** JSON que no parsea, *query string*
+        ilegible, cuerpo vacío en una operación que exige uno.
+
+        No es «un campo está mal» —eso es 422—: acá el servidor no llegó a ver los
+        campos, así que la respuesta **no lleva `errors[]`**. Si el cuerpo parseó y lo
+        que falla es un valor, el código es 422.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://api-dga.mop.gob.cl/errors/malformed-request
+            title: Malformed request
+            status: 400
+            detail: The request body is not valid JSON.
+            instance: /proceedings/v1/cases
+            code: PRC-400-001
+            trace: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    Unauthorized:
+      description: Falta el token o no es válido. Lo verifica el gateway, no el dominio.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    Forbidden:
+      description: |
+        El token es válido pero el usuario está fuera de ámbito. Lo decide el **dominio**
+        (§5.10): el gateway valida quién es, el dominio qué puede ver.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    NotFound:
+      description: |
+        No existe **o** el usuario no tiene permiso para saber que existe. Los dos casos
+        comparten respuesta a propósito: distinguirlos filtraría la existencia de
+        expedientes ajenos.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    MethodNotAllowed:
+      description: |
+        El método no está publicado en esa ruta. **Lo contesta el gateway**, no el
+        dominio: KrakenD enruta por ruta y método, y lo que no está en el catálogo
+        agregado no llega al servicio.
+
+        Se documenta acá y no en cada operación por lo mismo: ninguna operación lo
+        devuelve — lo devuelve la ruta cuando se la invoca con un método que esa
+        operación no es.
+      headers:
+        Allow:
+          description: Los métodos que la ruta sí acepta.
+          schema: { type: string }
+          example: 'GET, HEAD'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    Conflict:
+      description: |
+        La regla de negocio lo impide: una transición inválida, un expediente en solo
+        lectura por silencio administrativo.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    PreconditionFailed:
+      description: |
+        El `If-Match` no coincide: otro proceso modificó el recurso desde que el cliente
+        lo leyó (§5.9). Hay que releer y reintentar.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    UnsupportedMediaType:
+      description: |
+        El `Content-Type` del cuerpo no es `application/json`. Solo aplica a las
+        operaciones que reciben cuerpo.
+
+        Es 415 y no 400 porque la petición está bien formada y el problema es el formato
+        que anuncia: el cliente lo arregla cambiando una cabecera, no el payload.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    UnprocessableContent:
+      description: |
+        **Un campo no cumple el contrato.** Es el error de validación de esta API, y el
+        único que lleva `errors[]` con el JSON Pointer de cada campo que falló.
+
+        Cubre los dos casos que antes se repartían entre 400 y 422, porque para el
+        consumidor son el mismo trabajo —corregir un campo y reintentar— y la frontera
+        entre ellos no era observable desde afuera:
+
+        - **Forma**: tipo equivocado (`size=abc`), formato inválido, requerido ausente,
+          valor fuera del `enum`, fuera de rango (`page=0`).
+        - **Contenido**: válido en forma pero inconsistente con el dominio — un punto
+          fuera de Chile, un caudal con unidad válida pero fuera de rango físico, un
+          código que no está en el catálogo vigente.
+
+        Lo que **no** es 422: una petición que no se puede interpretar (400), una regla
+        de negocio que impide la operación aunque los campos estén bien (409) y un
+        recurso que no existe (404).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://api-dga.mop.gob.cl/errors/invalid-field
+            title: Invalid field
+            status: 422
+            detail: One or more fields do not match the contract.
+            instance: /configuration/v1/parameters/water-uses/items
+            code: CFG-422-001
+            trace: 4bf92f3577b34da6a3ce929d0e0e4736
+            errors:
+              - field: /page
+                message: Input should be greater than or equal to 1 (in query)
+
+    TooManyRequests:
+      description: |
+        Se superó el límite de peticiones. **Lo contesta el gateway**, no el dominio, así
+        que ninguna operación lo declara: la cuota es por consumidor y por ventana, no
+        por recurso.
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    Unavailable:
+      description: |
+        Un legado detrás de una ACL no responde. Es 503 y no 500 porque la petición del
+        cliente estaba bien y reintentar tiene sentido: por eso lleva `Retry-After`.
+      headers:
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+    InternalError:
+      description: Error no controlado. El detalle real solo va al log del servidor.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  # --------------------------------------------------------------------------
+  # Esquemas
+  # --------------------------------------------------------------------------
+  schemas:
+
+    Problem:
+      type: object
+      description: |
+        Error `application/problem+json` (RFC 9457), con las dos extensiones que fija la
+        propuesta: `code` y `trace`.
+
+        **Toda** respuesta de error de **todos** los dominios usa este tipo. Un error en
+        `application/json` obligaría al consumidor a tener dos parsers de error.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI que identifica el TIPO de problema, no esta ocurrencia.
+          examples: ['https://api-dga.mop.gob.cl/errors/parameter-type-not-found']
+        title:
+          type: string
+          description: Resumen corto y estable del tipo de problema, en inglés.
+        status:
+          type: integer
+          description: El mismo código HTTP de la respuesta.
+        detail:
+          type: string
+          description: Explicación de ESTA ocurrencia. Nunca trae el detalle del driver.
+        instance:
+          type: string
+          description: Ruta de la petición que falló, con el prefijo del dominio.
+        code:
+          type: string
+          pattern: '^[A-Z]{3}-[0-9]{3}-[0-9]{3}$'
+          description: |
+            Código DGA estable, `{DOMINIO}-{HTTP}-{secuencia}`. El prefijo es el del
+            dominio: `PRC` (proceedings), `REG` (registry), `TER` (territory), `CFG`
+            (configuration), `PTY` (parties), `DOC` (documents), `PAY`
+            (payments), `FIN` (finance), `REP` (reporting).
+
+            Se agregan códigos nuevos; **no se reasignan** ni se cambia el significado de
+            uno publicado.
+          examples: ['PRC-409-003']
+        trace:
+          type: string
+          description: |
+            `trace-id` de W3C Trace Context. Con él, soporte encuentra la petición en los
+            logs de todos los servicios por los que pasó.
+        errors:
+          type: array
+          description: |
+            **Solo en los 422**: los campos que fallaron, uno por entrada. Un 400 no lo
+            lleva —ahí no se llegó a leer ningún campo— y un 409 tampoco: lo que falla no
+            es un campo sino la regla de negocio.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+                description: JSON Pointer al campo.
+                examples: ['/limit']
+              message:
+                type: string
+
+    Validity:
+      type: object
+      description: |
+        **Vigencia de negocio**: desde y hasta cuándo un valor rige jurídicamente.
+        `expiredAt: null` significa vigente.
+
+        **Va plana y en cada elemento** (revisión del 07-10-2026). Antes era un objeto
+        `validity: { from, to }` colgado del recurso; ahora son dos campos **hermanos** de
+        las claves del elemento. Se gana que cada uno diga en su nombre qué significa
+        —`to: null` exigía leer la documentación para saber que era «vigente»— y se pierde
+        la agrupación, que en dos campos no pesaba. Es la forma que ya devuelve el servicio
+        implementado (`ParameterItem` de `configuration`), y publicar una distinta
+        sería que el contrato y la única implementación existente dijeran cosas distintas.
+
+        Por eso este esquema **no se referencia desde una propiedad**: se compone con
+        `allOf`, o se copian los dos campos en el elemento. Colgarlo de una propiedad
+        `validity` reintroduce exactamente el anidamiento que la revisión sacó.
+
+        ⚠ **Una fecha sin valor no viaja** (revisión del arquitecto, 14-10-2026). Si el
+        origen no registra `validatedAt`, la clave se **omite**; no se publica un `null`.
+        Es el mismo criterio que ya seguía `expiredAt`, aplicado a las dos fechas de
+        vigencia. Se pierde la distinción entre «vigente» y «no sé desde cuándo rige» en
+        la forma —ambos casos son una clave ausente—, y se gana un contrato donde ninguna
+        fecha es `null`.
+
+        ⚠ **`expiredAt` cambió de convención (revisión del 09-10-2026).** Antes era
+        obligatorio y nulable como `validatedAt`, con `null` significando «vigente». Se
+        reabrió porque esa forma obliga a un cliente a leer el valor para saber si expiró
+        —`null` es vigente, cualquier otra cosa no— cuando OpenAPI ya tiene una forma de
+        decir «esto no aplica»: no mandar la clave. Ahora **`expiredAt` es opcional y
+        viaja solo cuando el valor dejó de regir**; su ausencia significa vigente y no
+        "no sé", porque no hay un tercer estado que distinguir en este campo —un valor
+        vigente no tiene fecha de expiración, punto. El caso de "no sé desde cuándo rige"
+        queda cubierto por la ausencia de `validatedAt`.
+      properties:
+        validatedAt:
+          type: string
+          format: date-time
+          description: Instante (fecha y hora UTC) desde el que rige. Se omite si el origen no lo registra.
+          examples: ['2010-01-01T00:00:00Z']
+        expiredAt:
+          type: string
+          format: date-time
+          description: |
+            Instante (fecha y hora UTC) hasta el que rigió. **Se omite si el valor sigue vigente** — la ausencia
+            de la clave significa vigente, no un `null`.
+          examples: ['2015-12-31T23:59:59Z']
+
+    Audit:
+      type: object
+      description: |
+        **Auditoría técnica**: cuándo se creó, se modificó o se dio de baja el registro.
+
+        ⚠ **No viaja dentro del recurso.** `createdAt`, `updatedAt` y `deletedAt` son
+        tiempo del **sistema** —cuándo se tocó el registro— y lo que el consumidor de un
+        recurso de negocio necesita es tiempo del **negocio**: desde cuándo vale y hasta
+        cuándo valió. Su lugar es la **sección de auditorías**, un recurso aparte y
+        autenticado; este esquema está acá para que esa sección tenga una sola forma en
+        todos los dominios cuando se publique, no para mezclarse en el cuerpo de un
+        `ParameterItem` o de un `WaterRight`.
+
+        No confundir con `Validity`. Un valor derogado en 2015 tiene `expiredAt` con fecha
+        y `deletedAt` nulo: dejó de regir, pero sigue existiendo y tiene que poder
+        resolver la glosa de los expedientes ingresados mientras regía. Un `deletedAt` con
+        fecha dice lo contrario: el registro se cargó por error y no debería haber
+        existido — por eso un recurso dado de baja no se lista.
+
+        A diferencia de `Validity`, acá la hora **sí** es información: dos cambios del
+        mismo día truncados al día dejan de poder ordenarse.
+
+        ✅ **La sección de auditorías ya tiene forma, y es una ruta por recurso**
+        (decisión del arquitecto, 15-10-2026): **`GET /{recurso}/{id}/audits`**, dentro del
+        dominio dueño del recurso y **autenticada, con la misma autorización que el recurso
+        auditado**. No hay un dominio `audit` central: quien puede leer el recurso puede
+        leer su historia, y nadie más — un servicio aparte tendría que reimplementar la
+        autorización de los nueve dominios para contestar lo mismo.
+
+        👉 **Con esa ruta, el `quién` se publica**: `createdBy`, `updatedBy` y `deletedBy`
+        entran en este esquema. Es lo que §5.10 impedía mientras la auditoría pudiera salir
+        por un canal público —`/parameters` no pide token y expondría nombres de usuario de
+        la DGA a cualquiera—; dentro de `/audits` el canal es otro y el dato es justamente
+        el que una auditoría tiene que contestar: quién tocó qué y cuándo.
+
+        ⚠ **Se publica recurso por recurso, no de una vez.** Hoy la ruta existe para los dos
+        que ya registran las tres fechas —`ParameterItem` y `Procedure`, en
+        `configuration`—. Cada dominio la agrega cuando su origen tenga la auditoría; un
+        `/audits` que devuelve una lista vacía porque el dato no se guarda es peor que la
+        ausencia de la ruta.
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+          description: Cuándo se creó el registro. Se omite si el origen no lo registra.
+        updatedAt:
+          type: string
+          format: date-time
+          description: Última modificación del registro. Se omite si nunca se modificó.
+        deletedAt:
+          type: string
+          format: date-time
+          description: Baja lógica. Se omite si NO está dado de baja.
+        createdBy:
+          type: string
+          description: |
+            Quién creó el registro. **Solo viaja dentro de `/{recurso}/{id}/audits`**, que
+            es canal autenticado: es un nombre de usuario de la DGA y no sale al canal
+            público (§5.10). Se omite si el origen no lo registra.
+          examples: ['dga.admsnia3']
+        updatedBy:
+          type: string
+          description: Quién hizo la última modificación. Mismo alcance que `createdBy`.
+          examples: ['dga.admsnia3']
+        deletedBy:
+          type: string
+          description: Quién dio de baja el registro. Mismo alcance que `createdBy`.
+          examples: ['dga.admsnia3']
+
+    Collection:
+      type: object
+      description: |
+        La envoltura de **toda** colección de la API: la página de elementos y los tres
+        números que la ubican.
+
+        **`items` es el arreglo.** Revisión del 07-10-2026: desapareció el objeto
+        intermedio. Antes era `items: { size, page, total, data }`, y `items` y `data`
+        eran sinónimos — `items.data` se leía como «los datos de los ítems» cuando los
+        ítems *son* los datos. Ahora `size`, `page` y `pages` son **hermanos** de `items`,
+        que es la forma que usan JSON:API, Stripe, OData y Spring Data, y el consumidor
+        llega al dato con un salto menos.
+
+        El recorrido completo de la envoltura, que explica por qué dice lo que dice:
+
+        | | Forma | Qué se objetó |
+        |---|---|---|
+        | 1 | `{ items: [...], page: { limit, next, total? } }` | Cursor: solo permite «siguiente», no un paginador numerado |
+        | 2 | `{ items: { data: [...], pages: { size, page, total, totalPages } } }` | `items` y `data` son sinónimos; `pages` anidaba tres enteros |
+        | 3 | `{ items: { size, page, total, data } }` | Quedaba la sinonimia `items` / `data` |
+        | 4 | `{ items: [...], size, page, pages }` | Se perdió el conteo de elementos |
+        | 5 | `{ items: [...], size, page, pages, total }` | — (revisión del 09-10-2026) |
+
+        La paginación es **por offset**: el cliente pide una página por su número y el
+        servicio le dice en cuál está, de qué tamaño es y cuántas hay en total.
+
+        **`pages` es el total de páginas y lo calcula el servidor.** Lo que el paginador
+        numerado necesita es cuántas páginas hay, y el `ceil(total / size)` que antes
+        repetía cada frontend se hace una vez acá. El borde que el campo resuelve de una
+        vez para todos: **una colección vacía tiene `pages: 1`**, no cero — un paginador
+        que muestre «página 1 de 0» es una contradicción que alguien iba a tener que
+        tratar como caso especial.
+
+        **`total` volvió como campo hermano** (revisión del 09-10-2026, cerraba
+        `contratos/PENDIENTES.md` §1). Es **aditivo** — ningún cliente que ya leía
+        `{ items, size, page, pages }` se rompe por un campo nuevo— y resuelve lo que
+        `size × pages` no podía decir: una pantalla que necesita «13 resultados» ya no
+        tiene que conformarse con una cota superior.
+
+        El costo del offset está asumido: una colección que se reordena mientras alguien
+        la recorre puede saltar o repetir filas entre páginas. En parámetros no ocurre
+        (listas cortas con orden total por `code`), pero sí va a ocurrir en las bandejas
+        de expedientes ordenadas por vencimiento, y ahí la decisión hay que revisarla.
+
+        Cada dominio la especializa fijando el tipo de `items`; este esquema es la forma,
+        no el contenido.
+      required: [items, size, page, pages, total]
+      properties:
+        items:
+          type: array
+          description: Los elementos de esta página.
+          items: {}
+        size:
+          type: integer
+          description: |
+            Tamaño de página aplicado: cuántos elementos **caben**, no cuántos vinieron.
+            En la última página `items` trae menos, y `items.length` es quien responde
+            cuántos. Puede ser menor al pedido si el servicio recortó.
+          examples: [200]
+        page:
+          type: integer
+          description: Página actual, empezando en 1.
+          examples: [1]
+        pages:
+          type: integer
+          description: |
+            Total de páginas con el `size` aplicado. Una colección vacía tiene **una**
+            página, no cero.
+          minimum: 1
+          examples: [1]
+        total:
+          type: integer
+          description: Conteo total de elementos en la colección completa, no en esta página.
+          minimum: 0
+          examples: [13]
+
+    TerritoryNode:
+      type: object
+      description: |
+        **Un nivel del árbol territorial: su código y su glosa.** Región, provincia,
+        comuna, cuenca, subcuenca, acuífero y SHAC tienen todos esta forma, en todos los
+        dominios que los publiquen.
+
+        ✅ **Decisión del arquitecto, 15-10-2026.** Hasta esta revisión el mismo árbol
+        tenía **dos formas según quién lo publicara**: `territory` devolvía códigos sueltos
+        (`commune: '13301'`) y `registry` objetos `{code, name}`. La asimetría tenía dos
+        consecuencias medibles: la pantalla que `resolveTerritory` existe para servir —«solo
+        tengo una coordenada»— recibía siete códigos y necesitaba **siete lecturas más**
+        para rotularlos, y un cliente que consumiera los dos dominios tenía que mapear el
+        mismo concepto dos veces.
+
+        👉 **Se eligió `{code, name}` y no el código suelto por un dato del origen:** el
+        legado guarda la fotografía territorial del expediente **solo con nombres y sin
+        códigos** (`"region": "Valparaiso"`, `"cuenca": "Rio Aconcagua"` — `analisis/2`,
+        `ubicaciones[].territorio`). El nombre no es presentación: es lo que el origen
+        conserva, y lo que hay que poder devolver de un expediente de 2016.
+
+        ⚠ **Y por eso el nombre viaja con el código en la fotografía congelada.** Cuando
+        `proceedings` guarda la resolución territorial de un ingreso, guarda este objeto
+        completo: el nombre que se le informó al solicitante ese día, no el que tenga la
+        capa cuando alguien lea el expediente cinco años después (§27.6 · §28.4 de
+        `PENDIENTES.md`).
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          description: Código oficial del nivel. Viaja como cadena aunque el origen lo guarde numérico.
+          examples: ['13301']
+        name:
+          type: string
+          description: |
+            Glosa oficial, en **español**: es un valor de dato que se le muestra a una
+            persona, no un término del contrato (§5.3).
+          examples: ['Colina']
+
+    DocumentRef:
+      type: object
+      description: |
+        Una **referencia** a un documento de `documents`, no su ficha.
+
+        **Tres campos, y el nombre del esquema es el recordatorio de por qué.** El dueño del
+        documento es `documents`: su ficha, su contenido, su `hash`, su ciclo de carga. Lo
+        que un índice publica es la otra cosa —**la relación «este expediente tiene este
+        antecedente»**—. Si creciera hasta parecerse a `Document`, habría dos rutas
+        canónicas para el mismo archivo, dos cachés que invalidar y dos sitios donde
+        corregir un error.
+
+        ✅ **Vive acá desde el 15-10-2026, y `Document` se compone de él con `allOf`**
+        (§32.4). Antes estaba escrito dos veces: la referencia en `proceedings` y la ficha
+        en `documents`, con los mismos tres campos repetidos a mano. Es el patrón que
+        `registry` estrenó entre `WaterRight` y `WaterRightSummary`: **si el resumen se
+        compone de la ficha, no hay nada que verificar** — un campo que se agregue a uno
+        llega al otro, y los dos no pueden desincronizarse porque son el mismo esquema.
+      required: [documentId, documentType, status]
+      properties:
+        documentId:
+          type: string
+          description: |
+            El identificador con que `documents` publica el documento, **con prefijo `doc_`
+            y guion bajo** (§5.5). Es la llave para pedirle la ficha, así que tiene que ser
+            el mismo valor que usa ese dominio — nunca un identificador propio del índice.
+          examples: ['doc_88412']
+        documentType:
+          type: string
+          description: |
+            Qué clase de antecedente es. Está en el índice porque es lo que permite armar
+            la lista del expediente —«resolución exenta», «certificado del CBR»— **sin una
+            llamada por documento**, que es la razón de que el índice exista.
+
+            🔴 **Es el `code` del catálogo documental de `configuration`, y es numérico
+            aunque viaje como cadena**: el discriminador `DOCS-DGA` que alimenta
+            `dga-document-types` tiene 78 documentos y su clave es el campo `id`
+            (verificado contra QA). El `1` es «RESOLUCION EXENTA». La glosa se resuelve en
+            `GET /configuration/v1/parameters/{type}/items/{code}`.
+          examples: ['1']
+        status:
+          allOf:
+            - $ref: '#/components/schemas/DocumentStatus'
+          description: En qué estado está la carga.
+          examples: ['available']
+
+    PaymentRef:
+      type: object
+      description: |
+        Una **referencia** a un giro de `payments`, no el giro.
+
+        Mismo criterio que `DocumentRef`: el dueño del pago es `payments` —el `tgrId`, el
+        comprobante, la confirmación de la Tesorería— y el índice publica la relación
+        «este expediente tiene este giro».
+
+        ✅ **Vive acá desde el 15-10-2026, y `Payment` se compone de él con `allOf`**
+        (§32.4), por la misma razón que `DocumentRef`.
+
+        ✅ **Lleva `amount`, confirmado por el arquitecto** (§15.2): la pantalla más usada
+        del canal ciudadano es «mi expediente → debe pagar $45.000», y sin el monto hace
+        falta una llamada a `payments` por cada giro para dibujarla.
+
+        ✅ **Y lleva `chargeCode` desde el 15-10-2026** (hueco H-01 del análisis de ND).
+        Sin él, un expediente con dos giros —el fondo de la visita a terreno y el de la
+        inscripción en el Conservador— muestra dos montos que el ciudadano no puede
+        distinguir. Es el mismo código que publica `GET /procedures/{code}/charges`, así
+        que el índice no inventa vocabulario: reusa el del cobro.
+
+        Lo que **no** entra, y es la línea: `tgrId`, `dueAt`, el comprobante y la
+        confirmación. Eso es el giro, y el giro es de `payments`.
+      required: [paymentId, chargeCode, status, amount]
+      properties:
+        paymentId:
+          type: string
+          description: |
+            El identificador con que `payments` publica el giro, **con prefijo `pay_` y
+            guion bajo** (§5.5). Tiene que ser el mismo valor que usa ese dominio.
+          examples: ['pay_00931']
+        chargeCode:
+          type: string
+          description: |
+            **Qué se está cobrando**: la actuación, no el trámite. Es el `code` de
+            `Charge` en `configuration`, el mismo que viaja en `Payment.chargeCode` y en
+            `Contribution.chargeCode` — el eslabón que permite cruzar lo que se publicó, lo
+            que se giró y lo que se movió.
+          examples: ['visita-terreno']
+        status:
+          allOf:
+            - $ref: '#/components/schemas/PaymentStatus'
+          description: En qué estado está el giro.
+          examples: ['issued']
+        amount:
+          allOf:
+            - $ref: '#/components/schemas/Amount'
+          description: |
+            El monto con su moneda, del tipo canónico. **Nunca un número suelto** — un
+            cobro sin moneda no se puede girar, y en Chile conviven CLP, UTM y UF.
+
+    TerritorySnapshot:
+      type: object
+      description: |
+        **La fotografía territorial de un punto: dónde cae, con el nombre que tenía ese
+        día.** DPA, cuenca, subcuenca, acuífero, SHAC y jurisdicción del Conservador.
+
+        ✅ **Vive acá desde el 15-10-2026** porque la producen en `territory` y la
+        **guardan** dos dominios: `proceedings` la congela al ingresar un expediente
+        (`CaseDetail.territory`) y `registry` publica la del derecho. `Territory`, la
+        respuesta de `resolveTerritory`, se compone de este esquema y le agrega las
+        declaraciones vigentes.
+
+        🔴 **Lo que la hace especial es que no se recalcula.** La regla es jurídica y está
+        en `analisis/2` §3.3: el expediente guarda el territorio que se le informó al
+        solicitante, y si mañana se redibuja un límite de SHAC, **el expediente de ayer
+        sigue diciendo el SHAC de ayer**. Por eso `resolvedAt` no es un adorno de
+        auditoría: sin él, la fotografía no se puede contrastar con la capa que estaba
+        vigente ese día.
+      required: [point, resolvedAt, region, province, commune, basin, subBasin, aquifer, aquiferSector, realEstateRegistry]
+      properties:
+        point:
+          $ref: '#/components/schemas/Point'
+        resolvedAt:
+          type: string
+          format: date-time
+          description: |
+            Cuándo se resolvió esta fotografía contra las capas geoespaciales. En el modelo
+            del legado el campo existe y se llama `resueltoEn` (`analisis/2`,
+            `ubicaciones[]`).
+          examples: ['2026-04-25T11:02:00-04:00']
+        region:
+          allOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+          description: Región (DPA nivel 1). Su `code` son los dos dígitos de `RegionCode`.
+          examples: [{ code: '13', name: 'Metropolitana de Santiago' }]
+        province:
+          allOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+          description: Provincia (DPA nivel 2).
+          examples: [{ code: '131', name: 'Santiago' }]
+        commune:
+          allOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+          description: Comuna (DPA nivel 3), por código CUT.
+          examples: [{ code: '13301', name: 'Colina' }]
+        basin:
+          allOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+          description: Cuenca hidrográfica, según el inventario DGA.
+          examples: [{ code: '054', name: 'Rio Aconcagua' }]
+        subBasin:
+          description: Subcuenca hidrográfica. **`null` si la capa no la define para ese punto.**
+          anyOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+            - type: 'null'
+        aquifer:
+          description: Acuífero, si el punto cae en una unidad subterránea. `null` si no.
+          anyOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+            - type: 'null'
+        aquiferSector:
+          description: |
+            Sector Hidrogeológico de Aprovechamiento Común (SHAC) del punto. `null` si no
+            cae en ninguno.
+
+            🔴 **Si el punto cae en dos sectores, gana la Zona de Prohibición**
+            (20-10-2026). No es un empate teórico: en la capa oficial `Estero El Membrillo
+            - ZP` (`SHAC_202`, Zona de Prohibición, resolución de 1983, 4 km²) está
+            **dentro** de `Estero El Membrillo - AR` (`SHAC_083`, Área de Restricción,
+            resolución de 2011, 97 km²). Son dos sectores distintos, con código propio y
+            dos regímenes vigentes a la vez — no un duplicado del dibujo.
+
+            El orden es **`prohibition-zone` > `restriction-area` > `open`**: gana el
+            régimen más restrictivo, porque esta fotografía es la que dice qué derecho
+            puede constituirse en ese punto y quedarse con el más permisivo informaría al
+            solicitante una restricción menor que la que le aplica. Por eso el campo es
+            **un nodo y no una lista**: la respuesta es una, y es determinista.
+
+            ⚠ El acuífero sigue siendo **uno** también cuando hay dos sectores: los dos
+            del caso medido pertenecen al mismo (`208`, Cuencas Costeras V Sur).
+          anyOf:
+            - $ref: '#/components/schemas/TerritoryNode'
+            - type: 'null'
+        realEstateRegistry:
+          type: [string, 'null']
+          description: |
+            Código del Conservador de Bienes Raíces con competencia sobre el punto. **Es
+            numérico** (`CbrCodigo`, `Integer(3)` en `BD_EXP`), aunque viaje como cadena:
+            el `santiago` de una versión anterior era un valor inventado. La **lista** de
+            conservadores es el catálogo `real-estate-registries` de `configuration`; acá
+            se resuelve **cuál** aplica a una coordenada.
+
+            **`null` si el punto no cae en ninguna jurisdicción resuelta** —hay capas
+            incompletas—. No es «no hay conservador».
+          examples: ['42']
+
+    RegionCode:
+      type: string
+      pattern: '^[0-9]{2}$'
+      description: |
+        **Código de región: dos dígitos, siempre como cadena** (decisión del arquitecto,
+        15-10-2026, una sola vez para todos los dominios).
+
+        El origen usa el entero 1–16 y **`0` para «todas las regiones o nivel país»**. El
+        contrato publica dos dígitos con el cero a la izquierda (`'05'`, no `5`) por tres
+        razones: ordena lexicográficamente, no se pierde el cero al pasar por un cliente que
+        lo trate como número, y es la forma de las fuentes oficiales.
+
+        ⚠ **El `0` del origen no se publica.** Donde el alcance es nacional, el campo se
+        omite o viaja `null` según lo diga su propia descripción — un cero mágico obliga a
+        cada cliente a saber que no es una región.
+      examples: ['05']
+
+    DocumentStatus:
+      type: string
+      enum: [pending-upload, available]
+      description: |
+        **En qué estado está la carga de un documento. Definición única** (decisión del
+        arquitecto, 15-10-2026).
+
+        | Valor | Qué significa |
+        |---|---|
+        | `pending-upload` | la ficha existe y el binario no ha llegado |
+        | `available` | el archivo está y se puede descargar |
+
+        👉 **Está acá y no en `documents` porque la repiten dos dominios.** `documents` es
+        el dueño del documento y `proceedings` publica el índice (`DocumentRef.status`),
+        que necesita el estado para no obligar a una llamada por fila. Mientras la
+        enumeración estaba escrita en los dos archivos, eran **dos equipos distintos que
+        tenían que acordarse de cambiarla el mismo día**, y nada lo detectaba: Spectral no
+        compara enumeraciones entre archivos y las pruebas tampoco. Es el mismo criterio
+        por el que `Amount` y `Rut` viven acá.
+      examples: ['available']
+
+    PaymentStatus:
+      type: string
+      enum: [pending, issued, paid, expired, failed]
+      description: |
+        **En qué estado está un giro. Definición única** (decisión del arquitecto,
+        15-10-2026).
+
+        | Valor | Qué significa |
+        |---|---|
+        | `pending` | registrado, todavía sin girar en TGR |
+        | `issued` | girado por TGR: ya se puede pagar |
+        | `paid` | pagado y confirmado |
+        | `expired` | venció sin pagarse |
+        | `failed` | TGR lo rechazó |
+
+        👉 **Mismo motivo que `DocumentStatus`**: la define `payments` y la repetía
+        `proceedings` en `PaymentRef.status`. El día que se agregue un estado —`cancelled`,
+        por ejemplo— se agrega **acá**, y los dos dominios lo reciben a la vez. Mientras
+        estaba duplicada, un índice desactualizado habría rechazado o mostrado mal un giro
+        perfectamente válido.
+      examples: ['issued']
+
+    Rut:
+      type: string
+      description: |
+        RUT chileno con dígito verificador, sin puntos y con guion. En el canal ciudadano
+        **no viaja en la ruta**: se usa `me` (§5.10).
+      pattern: '^[0-9]{1,8}-[0-9Kk]$'
+      examples: ['12345678-9']
+
+    Amount:
+      type: object
+      description: Monto con su moneda. Nunca un número suelto.
+      required: [value, currency]
+      properties:
+        value:
+          type: number
+        currency:
+          type: string
+          description: Código ISO 4217, o `UTM` / `UF` para las unidades chilenas.
+          examples: ['CLP']
+
+    FlowRate:
+      type: object
+      description: |
+        Caudal. La unidad es **obligatoria**: un caudal sin unidad es el error que §5.6
+        nombra como ejemplo de 422 (válido en forma, inconsistente en contenido).
+      required: [value, unit]
+      properties:
+        value:
+          type: number
+        unit:
+          type: string
+          description: Código del catálogo `flow-rate-units` de `configuration`.
+          examples: ['l/s']
+
+    Point:
+      type: object
+      description: Punto geográfico en WGS84. Las conversiones de datum las hace `territory`.
+      required: [lon, lat]
+      properties:
+        lon:
+          type: number
+        lat:
+          type: number
+
+    DeclaredCoordinate:
+      type: object
+      description: |
+        La coordenada **tal como se declaró**, en su sistema de referencia de origen. Es el
+        hecho jurídico; el `Point` WGS84 que la acompaña es su derivación (`PENDIENTES.md`
+        §27.4). Las dos juntas son la estructura de toda ubicación de la API.
+
+        **El sistema de referencia es un solo código, `epsg`.** Reemplaza al par
+        `datum` + `utmZone`: ese par solo describe una proyección UTM y obliga a cada
+        cliente a combinarlo para saber qué es la coordenada. El código EPSG ya trae el
+        datum, la proyección y el huso, y es lo que entienden pyproj, PostGIS y Leaflet.
+
+        | `epsg` | Sistema |
+        |---|---|
+        | 32718 / 32719 | UTM WGS84, huso 18 / 19 sur |
+        | 24878 / 24879 | UTM PSAD56, huso 18 / 19 sur |
+        | 29188 / 29189 | UTM SAD69, huso 18 / 19 sur |
+        | 9154 / 9155 | UTM SIRGAS-Chile 2016, huso 18 / 19 sur |
+        | 4326 | Geográfica decimal WGS84 (`easting` = longitud, `northing` = latitud) |
+        | 4248 | Geográfica decimal PSAD56 |
+        | 4618 | Geográfica decimal SAD69 |
+        | 9153 | Geográfica decimal SIRGAS-Chile 2016 |
+
+        ✅ **Los doce códigos están verificados contra el transformador de coordenadas de
+        la DGA** (`snia.mop.gob.cl/api-transformador-coordenadas`, 14-10-2026), que es
+        quien hace el cálculo detrás de `convertCoordinates` y rechaza cualquier otro.
+        Son, por lo tanto, el contenido que le corresponde al catálogo `coordinate-systems`
+        cuando se cree en Mongo (`PENDIENTES.md` §27.8).
+
+        ⚠ **Dos correcciones que esta verificación dejó escritas**, por si alguien vuelve
+        sobre una versión vieja del contrato: PSAD56 UTM es **24878 / 24879** y no
+        24818 / 24819, que son los husos **norte** del mismo datum; y SIRGAS-Chile entra
+        con **9153 / 9154 / 9155**, no con los 31978 / 31979 que se barajaron.
+
+        El equivalente en el legado es el par `DatCodigo` (1 → PSAD56, 2 → SAD69,
+        3 → WGS84) más `HusCodigo` (1 → 18, 2 → 19); esa correspondencia la hace la ACL,
+        no el cliente.
+
+        **Es de entrada y de salida, pero la derivación es siempre del servidor.** Quien
+        declara una coordenada manda esta estructura; el `point` lo calcula `territory` y
+        un `point` enviado por el cliente se ignora.
+      required: [epsg, easting, northing]
+      properties:
+        epsg:
+          type: integer
+          description: Código EPSG del sistema de referencia en que se declaró la coordenada.
+          examples: [32719]
+        easting:
+          type: number
+          description: Este en metros, o longitud en grados cuando `epsg` es 4326.
+          examples: [335210.0]
+        northing:
+          type: number
+          description: Norte en metros, o latitud en grados cuando `epsg` es 4326.
+          examples: [6375480.0]

@@ -1,0 +1,209 @@
+openapi: 3.1.0
+info:
+  title: OCR API
+  version: 1.0.0
+  description: |
+    Contrato del dominio `ocr`. Fuente de verdad de los endpoints.
+
+    Agrega una capa de texto buscable (OCR, español) a un PDF escaneado **sin modificar sus imágenes**,
+    después de verificar las especificaciones técnicas de captura del Procedimiento de Digitalización
+    Documental de la DGA (resolución, modo de color, orientación), y entrega un PDF/A.
+
+    El servicio **no** firma, **no** aprueba el control de calidad y **no** carga el documento al
+    repositorio: su resultado pasa al control de calidad del Ministro de Fe, que aplica la Firma
+    Electrónica Avanzada. Un PDF que ya trae firma digital se rechaza, porque el OCR la invalidaría.
+
+    Los trabajos son asíncronos: `POST /jobs` responde 202 y el cliente consulta `GET /jobs/{jobId}`
+    hasta un estado final (`completed`, `rejected` o `failed`).
+
+    El token lo valida KrakenD. El BFF valida el scope (`ocr.jobs:write` u `ocr.jobs:read`). El
+    servicio solo lee el `sub` del token; no verifica la firma, no revisa scopes y nunca emite 403.
+servers:
+  - url: /ocr/v1
+tags:
+  - name: jobs
+    description: Trabajos de OCR
+paths:
+  /jobs:
+    post:
+      operationId: createOcrJob
+      summary: Crear un trabajo de OCR para un PDF
+      description: |
+        Recibe un PDF, verifica su hash SHA-256, lo analiza con ClamAV y crea el trabajo.
+        Responde 202 con el `jobId`. Las verificaciones de captura (resolución, color, orientación)
+        ocurren dentro del trabajo: si fallan, el trabajo termina `rejected` con sus motivos.
+
+        **Scope que exige el BFF:** `ocr.jobs:write`.
+      tags: [jobs]
+      security:
+        - bearerAuth: ["ocr.jobs:write"]
+      parameters:
+        - $ref: '../_shared/canonico.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/JobRequest' }
+            encoding:
+              file:
+                contentType: application/pdf
+      responses:
+        '202':
+          description: Trabajo aceptado
+          headers:
+            Location: { $ref: '../_shared/canonico.yaml#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '../_shared/canonico.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '413':
+          description: El archivo supera el tamaño máximo (`OCR-413-001`)
+          content:
+            application/problem+json:
+              schema: { $ref: '../_shared/canonico.yaml#/components/schemas/Problem' }
+        '415': { $ref: '../_shared/canonico.yaml#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /jobs/{jobId}:
+    get:
+      operationId: getOcrJob
+      summary: Consultar el estado de un trabajo de OCR
+      description: |
+        Devuelve el estado del trabajo y, si terminó, sus motivos o sus hashes. Solo el dueño
+        (`sub` que lo creó) lo ve; para cualquier otro responde 404.
+
+        **Scope que exige el BFF:** `ocr.jobs:read`.
+      tags: [jobs]
+      security:
+        - bearerAuth: ["ocr.jobs:read"]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Estado del trabajo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /jobs/{jobId}/results:
+    get:
+      operationId: getOcrJobResult
+      summary: Descargar el PDF/A con OCR de un trabajo terminado
+      description: |
+        Devuelve el PDF/A con la capa de texto de un trabajo `completed`, con su SHA-256 en
+        `Repr-Digest`. Un trabajo en otro estado responde 409. El resultado se borra un tiempo
+        después de terminar el trabajo; desde entonces responde 404.
+
+        **Scope que exige el BFF:** `ocr.jobs:read`.
+      tags: [jobs]
+      security:
+        - bearerAuth: ["ocr.jobs:read"]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: PDF/A con capa de texto
+          headers:
+            Repr-Digest:
+              description: SHA-256 del PDF entregado (RFC 9530), por ejemplo `sha-256=:base64:`.
+              schema: { type: string }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de Keycloak. Lo valida KrakenD; el BFF valida el scope; el servicio solo lee el `sub`.
+  parameters:
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      description: Identificador del trabajo (UUID) devuelto al crearlo.
+      schema: { type: string, format: uuid }
+  schemas:
+    JobRequest:
+      type: object
+      required: [file, hashSha256]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: El PDF escaneado. Un solo archivo por trabajo.
+        hashSha256:
+          type: string
+          pattern: '^[0-9a-fA-F]{64}$'
+          description: SHA-256 del archivo, en hexadecimal.
+        fineDetail:
+          type: boolean
+          default: false
+          description: |
+            `true` cuando el documento tiene detalles finos o gráficos: la resolución mínima sube
+            de 300 a 600 dpi, como pide el procedimiento.
+    Job:
+      type: object
+      required: [jobId, state, fineDetail, inputHashSha256, createdAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        state:
+          type: string
+          enum: [queued, running, rejected, failed, completed]
+        fineDetail: { type: boolean }
+        inputHashSha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        outputHashSha256:
+          type: [string, 'null']
+          pattern: '^[0-9a-f]{64}$'
+          description: Solo cuando `state` es `completed`.
+        pageCount:
+          type: [integer, 'null']
+          minimum: 1
+        pagesWithoutImage:
+          type: array
+          items: { type: integer, minimum: 1 }
+          description: Páginas sin imagen; no se evalúan en resolución ni color.
+        reasons:
+          type: array
+          description: Motivos cuando `state` es `rejected` o `failed`; vacío en otro caso.
+          items: { $ref: '#/components/schemas/Reason' }
+        language: { type: string, examples: [spa] }
+        engine:
+          type: [string, 'null']
+          description: Nombre y versión del motor de OCR usado.
+        createdAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+    Reason:
+      type: object
+      required: [code, pages]
+      properties:
+        code:
+          type: string
+          enum:
+            - resolutionBelowMinimum
+            - unsupportedColorMode
+            - landscapePage
+            - pdfaValidationFailed
+            - outputMalwareDetected
+            - antivirusUnavailable
+            - timeout
+            - processingError
+        pages:
+          type: array
+          items: { type: integer, minimum: 1 }
+          description: Páginas afectadas; vacío cuando el motivo es del archivo completo.
