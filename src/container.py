@@ -15,6 +15,21 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.health import ReadinessCheck
 from src.core.settings import get_settings
+from src.domains.flows.models import NodeKind
+from src.domains.flows.nodes.mode_router import ModeRouterNode
+from src.domains.flows.ports import NodeRunner
+from src.domains.flows.services.create_flow_version import CreateFlowVersion
+from src.domains.flows.services.create_node_contract_version import CreateNodeContractVersion
+from src.domains.flows.services.decide_flow import DecideFlowVersion
+from src.domains.flows.services.decide_node_contract import DecideNodeContractVersion
+from src.domains.flows.services.get_flow_run import GetFlowRun
+from src.domains.flows.services.get_flow_version import GetFlowVersion
+from src.domains.flows.services.get_node_contract_version import GetNodeContractVersion
+from src.domains.flows.services.list_flow_versions import ListFlowVersions
+from src.domains.flows.services.list_node_contract_versions import ListNodeContractVersions
+from src.domains.flows.services.pin_active_flow import PinActiveFlow
+from src.domains.flows.services.run_flow import RunFlow
+from src.domains.flows.services.start_flow_run import StartFlowRun
 from src.domains.ocr.models import OcrLimits
 from src.domains.ocr.services.create_ocr_job import CreateOcrJob
 from src.domains.ocr.services.get_ocr_job import GetOcrJob
@@ -23,6 +38,10 @@ from src.domains.ocr.services.housekeeping import ClearWorkFolder, PurgeExpiredR
 from src.domains.ocr.services.process_next_job import ProcessNextJob
 from src.infrastructure.datasources import postgres
 from src.infrastructure.datasources.clamd import ClamdClient
+from src.repositories.flows.disk_file_hasher import DiskFileHasher
+from src.repositories.flows.disk_model_store import DiskModelStore
+from src.repositories.flows.postgres_registry import PostgresContractRegistry
+from src.repositories.flows.postgres_runs import PostgresRunRepository
 from src.repositories.ocr.clamav_scanner import ClamavScanner
 from src.repositories.ocr.disk_work_files import DiskWorkFiles
 from src.repositories.ocr.ocrmypdf_engine import OcrmypdfEngine
@@ -186,6 +205,100 @@ def now() -> datetime:
 @lru_cache
 def get_purge_expired_results() -> PurgeExpiredResults:
     return PurgeExpiredResults(jobs=get_job_repository(), files=get_work_files(), limits=get_limits(), clock=_now)
+
+
+# ---- flows ---------------------------------------------------------------------------------------------------------
+@lru_cache
+def get_contract_registry() -> PostgresContractRegistry:
+    return PostgresContractRegistry(postgres.session_factory(get_engine()), get_settings().retry_after_seconds)
+
+
+@lru_cache
+def get_run_repository() -> PostgresRunRepository:
+    return PostgresRunRepository(postgres.session_factory(get_engine()), get_settings().retry_after_seconds, _now)
+
+
+@lru_cache
+def get_model_store() -> DiskModelStore:
+    return DiskModelStore(Path(get_settings().model_dir))
+
+
+@lru_cache
+def get_file_hasher() -> DiskFileHasher:
+    return DiskFileHasher()
+
+
+@lru_cache
+def get_create_node_contract_version() -> CreateNodeContractVersion:
+    return CreateNodeContractVersion(get_contract_registry(), int(get_settings().ocr_job_timeout_seconds), _now)
+
+
+@lru_cache
+def get_get_node_contract_version() -> GetNodeContractVersion:
+    return GetNodeContractVersion(get_contract_registry())
+
+
+@lru_cache
+def get_list_node_contract_versions() -> ListNodeContractVersions:
+    return ListNodeContractVersions(get_contract_registry())
+
+
+@lru_cache
+def get_decide_node_contract_version() -> DecideNodeContractVersion:
+    return DecideNodeContractVersion(get_contract_registry(), get_model_store(), _now)
+
+
+@lru_cache
+def get_create_flow_version() -> CreateFlowVersion:
+    return CreateFlowVersion(get_contract_registry(), _now)
+
+
+@lru_cache
+def get_get_flow_version() -> GetFlowVersion:
+    return GetFlowVersion(get_contract_registry())
+
+
+@lru_cache
+def get_list_flow_versions() -> ListFlowVersions:
+    return ListFlowVersions(get_contract_registry())
+
+
+@lru_cache
+def get_decide_flow_version() -> DecideFlowVersion:
+    return DecideFlowVersion(get_contract_registry(), _now)
+
+
+@lru_cache
+def get_get_flow_run() -> GetFlowRun:
+    return GetFlowRun(get_run_repository())
+
+
+@lru_cache
+def get_pin_active_flow() -> PinActiveFlow:
+    return PinActiveFlow(get_contract_registry(), get_settings().flows_ocr_flow_id)
+
+
+@lru_cache
+def get_start_flow_run() -> StartFlowRun:
+    return StartFlowRun(get_run_repository(), _now)
+
+
+@lru_cache
+def get_node_runners() -> dict[NodeKind, NodeRunner]:
+    """The runner of each node kind. `ocr`, `vision` and `extraction` add the runners of their kinds here."""
+    return {NodeKind.MODE_ROUTER: ModeRouterNode()}
+
+
+@lru_cache
+def get_run_flow() -> RunFlow:
+    return RunFlow(
+        runs=get_run_repository(),
+        registry=get_contract_registry(),
+        hasher=get_file_hasher(),
+        runners=get_node_runners(),
+        clock=_now,
+        grace_seconds=get_settings().flows_node_grace_seconds,
+    )
 
 
 async def _ping_registry() -> None:
