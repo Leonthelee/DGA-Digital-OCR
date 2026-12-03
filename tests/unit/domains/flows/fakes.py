@@ -13,14 +13,18 @@ from src.domains.flows.models import (
     Determinism,
     FlowBranches,
     FlowFilter,
+    FlowRun,
     FlowState,
     FlowVersion,
+    Mode,
+    ModeDecidedBy,
     NodeContractVersion,
     NodeFilter,
     NodeKind,
     NodeRef,
     Page,
     PageRequest,
+    RunStep,
 )
 from src.domains.flows.ports import Replay, TargetKind
 
@@ -245,3 +249,36 @@ def stored_flow(version: str, state: FlowState, author: str = "alice") -> FlowVe
         created_at=NOW,
         decision=None,
     )
+
+
+class FakeRunRepository:
+    """Records every call; `get` answers the run with the steps added so far."""
+
+    def __init__(self) -> None:
+        self.runs: dict[str, FlowRun] = {}
+        self.steps: dict[str, list[RunStep]] = {}
+        self.modes: list[tuple[str, Mode, ModeDecidedBy, float | None]] = []
+        self.finished: dict[str, str | None] = {}
+
+    async def create(self, run: FlowRun) -> None:
+        self.runs.setdefault(run.job_id, run)
+        self.steps.setdefault(run.job_id, [])
+
+    async def get(self, job_id: str) -> FlowRun | None:
+        run = self.runs.get(job_id)
+        if run is None:
+            return None
+        return replace(run, steps=tuple(sorted(self.steps[job_id], key=lambda step: step.position)))
+
+    async def save_mode(self, job_id: str, mode: Mode, decided_by: ModeDecidedBy, share: float | None) -> None:
+        self.modes.append((job_id, mode, decided_by, share))
+        self.runs[job_id] = replace(
+            self.runs[job_id], mode=mode, mode_decided_by=decided_by, old_handwriting_page_share=share
+        )
+
+    async def add_step(self, job_id: str, step: RunStep) -> None:
+        self.steps[job_id].append(step)
+
+    async def finish(self, job_id: str, output_sha256: str | None) -> None:
+        self.finished[job_id] = output_sha256
+        self.runs[job_id] = replace(self.runs[job_id], output_sha256=output_sha256)

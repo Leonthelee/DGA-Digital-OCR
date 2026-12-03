@@ -179,3 +179,7 @@ class NodeFailure(Exception):  # noqa: N818  # the spec's name: an unexpected fa
 
 class NoActiveFlowError(Exception):
     """The flow has no active version; the ocr domain answers OCR-503-003."""
+
+
+class PinnedRunMissingError(Exception):
+    """The engine found no run row for a job: an internal inconsistency, never an HTTP error."""

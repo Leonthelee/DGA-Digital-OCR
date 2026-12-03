@@ -276,7 +276,7 @@ class RunStep:
     section: Section
     position: int
     outcome: StepOutcome
-    input_sha256: str
+    input_sha256: str | None  # None for a node that did not run
     output_sha256: str | None
     result_sha256: str | None
     started_at: datetime | None
