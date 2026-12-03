@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from src.domains.flows.composition import (
@@ -45,7 +47,7 @@ def _flow(
 
 
 def test_the_bootstrap_shape_passes() -> None:
-    assert check_composition(_flow(old=("captureCheck", "ocr")), KINDS) == RULE_UNIQUE  # same ids in both branches
+    assert check_composition(_flow(old=("captureCheck", "ocr")), KINDS) is None  # both branches share the nodes
     assert check_composition(_flow(), KINDS) is None
 
 
@@ -92,5 +94,7 @@ def test_tail_rule(tail: tuple[str, ...]) -> None:
     assert check_composition(_flow(tail=tail), KINDS) == RULE_TAIL
 
 
-def test_a_node_id_appears_once() -> None:
-    assert check_composition(_flow(old=("captureCheckOld", "ocr")), KINDS) == RULE_UNIQUE
+def test_a_node_id_has_one_version_in_the_flow() -> None:
+    flow = _flow(old=("captureCheck", "ocr"))
+    old = (flow.branches.old_handwriting[0], NodeRef("ocr", "1.1.0"))
+    assert check_composition(replace(flow, branches=FlowBranches(flow.branches.normalized, old)), KINDS) == RULE_UNIQUE

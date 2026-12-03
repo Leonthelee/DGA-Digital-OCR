@@ -247,4 +247,3 @@ async def test_a_job_without_a_pinned_run_is_an_inconsistency() -> None:
     )
     with pytest.raises(PinnedRunMissingError):
         await engine.execute(_context())
-

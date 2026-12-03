@@ -15,7 +15,7 @@ RULE_BRANCH_START = "rule 2 (branch): each branch starts with captureCheck, then
 RULE_HTR = "rule 3 (htr): htr is allowed only in oldHandwriting, right after ocr"
 RULE_AI = "rule 4 (aiAnalysis): aiAnalysis is optional and, when present, the last node of the branch"
 RULE_TAIL = "rule 5 (tail): exactly imageFingerprint, pdfaValidate, antivirusScan"
-RULE_UNIQUE = "rule 6 (unique nodes): a node id appears at most once in the whole flow"
+RULE_UNIQUE = "rule 6 (unique nodes): a node id appears once per path that can run, with one version in the flow"
 
 
 def _kinds_of(refs: Sequence[NodeRef], kinds: Mapping[str, NodeKind]) -> tuple[NodeKind, ...]:
@@ -46,7 +46,14 @@ def check_composition(flow: NewFlow, kinds: Mapping[str, NodeKind]) -> str | Non
             return problem
     if _kinds_of(flow.tail, kinds) != _TAIL:
         return RULE_TAIL
-    ids = [ref.node_id for ref in (*flow.head, *flow.branches.normalized, *flow.branches.old_handwriting, *flow.tail)]
-    if len(ids) != len(set(ids)):
-        return RULE_UNIQUE
-    return None
+    return RULE_UNIQUE if _repeats_a_node(flow) else None
+
+
+def _repeats_a_node(flow: NewFlow) -> bool:
+    """A node id twice in a path that can run, or with two versions anywhere (the branches may share a node)."""
+    for branch in (flow.branches.normalized, flow.branches.old_handwriting):
+        ids = [ref.node_id for ref in (*flow.head, *branch, *flow.tail)]
+        if len(ids) != len(set(ids)):
+            return True
+    every = (*flow.head, *flow.branches.normalized, *flow.branches.old_handwriting, *flow.tail)
+    return len({ref.node_id for ref in every}) != len(set(every))
