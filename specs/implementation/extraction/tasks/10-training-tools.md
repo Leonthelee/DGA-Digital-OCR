@@ -1,0 +1,25 @@
+# Task 10: HTR training tools (outside the service)
+
+**Depends on:** 6, and `vision` 10 (they reuse its offline guard, split and manifest modules). **Requirements:** REQ-EXT-019. **Operations:** none of its own (the requirement names `getExtraction`, whose lines depend on the weights).
+
+Local command-line tools for the people who label lines and train the Kraken model. They live in `training/htr/`, outside `src/`: not imported by the service, not in its image. They import `src.repositories.extraction.pdfium_region_renderer` so that the line dataset is rendered with the same renderer as the `htr` node (REQ-EXT-019), and `training.offline`, `training.vision.split` and `training.vision.manifest` from `vision` task 10 (the split by file number is the same rule, REQ-VIS-015). The dataset (images of official documents and their text) stays on the owner's encrypted disk, outside the repository and any image; only manifests of hashes may be committed (`specs/design/extraction/security.md`, `specs/design/vision/security.md`).
+
+## Files
+- `training/htr/__init__.py`.
+- `training/htr/dataset.py` (`python -m training.htr.dataset --pdfs DIR --lines lines.jsonl --out DIR --dpi 300`): reads `lines.jsonl` (one line per labeled text line: `pdf`, `page`, `file_number`, `region_class` (`handwriting` or `oldHandwriting`), `box` as page fractions, `text`, optional `decade`), renders each line crop with `PdfiumRegionRenderer` at `--dpi` (the contract's `rasterDpi`), writes `lines/<n>.png` and `lines/<n>.gt.txt` (the Kraken ground-truth naming), and a `manifest.json` with, for every line, the SHA-256 of the image and of the text, its `region_class`, its file number and its split (`assign_splits` from `training.vision.split`, 70 / 15 / 15 by file number; `verify_no_leak` before writing) plus the manifest hash (`training.vision.manifest.manifest_sha256`). Calls `block_network()` and `ensure_outside_repository(out)` first.
+- `training/htr/metrics.py` (pure Python): `edit_distance(a, b)` (Levenshtein), `character_error_rate(reference_texts, predicted_texts) -> float` (sum of distances over sum of reference lengths; an empty reference set is an error), `class_cer(pairs_by_class) -> dict[str, float]`, and `is_acceptable(cer_by_class, thresholds=ACCEPTANCE) -> tuple[bool, list[str]]` with the owner's thresholds (design decision 10): at most `0.15` for `handwriting` and `0.25` for `oldHandwriting`; the list names every class that fails or has no lines in the test split (a missing class is not acceptable).
+- `training/htr/train.py` (`python -m training.htr.train --dataset DIR --out DIR --seed S --epochs N [--base-model FILE]`): trains a Kraken recognition model from the `train` and `validation` splits with the installed Kraken training API or `ketos train`, offline (no download: a base model, if any, is a file the person provides), fixed seeds, writes the model named by its SHA-256.
+- `training/htr/evaluate.py` (`python -m training.htr.evaluate --dataset DIR --weights FILE --out report.json`): reads the `test` split only, recognizes each line crop with `KrakenRecognizer`'s model loading (the same code path as the node, through its public `prepare` and `read` with a stand-in `ModelStore` pointing at the file), computes the character error rate per class (`class_cer`), and writes the report with the SHA-256 of the dataset manifest, the SHA-256 of the weights, the CER per class, the count of lines per class, and `acceptable` with the failing classes (REQ-EXT-019).
+- `training/htr/README.md` (English): the workflow (label lines, build the dataset, train, evaluate, copy accepted weights to the model store named by SHA-256, propose the `htr` contract through `flows`), the offline rule, the BitLocker disk rule, and the follow-up on retention.
+
+## Tests: `tests/unit/training/htr/` (plain unit tests; the dataset test needs pypdfium2, marker `htr_tools`)
+| Test | Setup → expectation | REQ |
+|---|---|---|
+| `test_metrics.py` | `edit_distance` on known pairs; CER of identical, one substitution, one insertion, empty prediction; `is_acceptable` at, below and above 15 % and 25 %; a class with no test lines is listed as failing | REQ-EXT-019 |
+| `test_dataset_split.py` | lines of the same file number land in one split; a manifest with one file number in two splits is refused; the manifest has a hash per image and per text and its own stable hash | REQ-EXT-019 |
+| `test_dataset_renderer.py` (marker `htr_tools`) | a synthetic PDF and a `lines.jsonl` with one box: the PNG pixels equal the crop `PdfiumRegionRenderer` yields for the same box and dpi | REQ-EXT-019 |
+| `test_evaluate_report.py` | with a fake recognizer the report holds both hashes, the CER per class, the counts and `acceptable` true or false | REQ-EXT-019 |
+| `test_offline.py` | each CLI module's `main` calls `block_network()` first (spy) and refuses an output folder inside the repository | REQ-EXT-019 |
+
+## Acceptance
+`uv run pytest tests/unit/training/htr -q && uv run ruff check training && uv run ruff format --check training`, and in the test image `docker run --rm ocr-test pytest -m htr_tools tests/unit/training/htr -q`.

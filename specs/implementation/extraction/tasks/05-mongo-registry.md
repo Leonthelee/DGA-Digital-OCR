@@ -1,0 +1,28 @@
+# Task 5: records on MongoDB
+
+**Depends on:** 2. **Requirements:** REQ-EXT-009, REQ-EXT-010, REQ-EXT-012, REQ-EXT-015. **Operations:** `getExtraction`, `createExtractionValidation` (their storage).
+
+Rules to read first: `data-access.md` (Mongo section), `migrations.md`, `errors.md`, `resilience.md`.
+
+## Files
+- `src/infrastructure/datasources/mongo.py`: `create_client(url: str, *, connect_timeout_seconds: float, server_selection_timeout_seconds: float, max_pool_size: int) -> AsyncMongoClient` (`pymongo.AsyncMongoClient`, `tz_aware=True` with `tzinfo=UTC`, timeouts from `ResilienceSettings.mongo`), `async ping(client, database_name) -> None` (`{"ping": 1}` with `maxTimeMS`), `async close(client)`. One client per process, created lazily by the container and closed in `shutdown()`.
+- `src/repositories/extraction/mapping.py` (pure, unit-tested): `extraction_to_document(extraction) -> dict` and `document_to_extraction(document) -> Extraction` with `snake_case` fields exactly as `specs/design/extraction/model.md` (`job_id`, `owner`, `schema_version`, `state`, `mode`, `flow_id`, `flow_version`, `input_sha256`, `output_sha256`, `pages` (each `page`, `ocr_text`, `lines`, `flags`), `htr`, `analysis`, `proposals`, `validation`, `content_sha256`, `created_at`) plus, inside `validation`, `idempotency_key` and `request_sha256`. Enumerations are stored lowercase `snake_case` (`pending_validation`, `old_handwriting`, `validated`) and the mapper converts both ways; dates are BSON `Date` in UTC. A document that cannot be mapped (missing required field, wrong type) raises `UnmappableDocumentError` inside the repository only.
+- `src/repositories/extraction/mongo_extractions.py`: `MongoExtractionRepository(database: AsyncDatabase, max_time_ms: int, retry_after_seconds: int)` implementing `ExtractionRepository` on the collection `extractions`:
+  - `add`: `insert_one`; a duplicate key error on `job_id` is ignored (one record per job).
+  - `get`: `find_one({"job_id": job_id}, projection={"_id": 0}, max_time_ms=...)`; `None` when absent; an `UnmappableDocumentError` is logged at `WARNING` (job id only) and answered as `None`, never a 500 (`data-access.md`).
+  - `set_validation(job_id, validation, state)`: `find_one_and_update({"job_id": job_id, "state": "pending_validation"}, {"$set": {"state": ..., "validation": ...}}, return_document=AFTER, projection={"_id": 0})`: atomic, so two simultaneous validations cannot both win; `None` when the state was no longer pending. Nothing else of the document is ever updated (REQ-EXT-012).
+  - Driver errors (`ServerSelectionTimeoutError`, `NetworkTimeout`, `AutoReconnect`, `ExecutionTimeout`, `ConnectionFailure`, `OSError`) raise `ExtractionUnavailableError` with `retry_after_seconds`, `from exc`. `_id` never leaves the repository. Filters are built only from the typed arguments (`security-coding.md` rule 8).
+- `migrations/mongo/run.py` (`uv run python -m migrations.mongo.run [--url URL] [--database NAME] [--down VERSION]`): connects with `pymongo.MongoClient` (sync is fine in a one-off script) using `src.core.settings.get_settings()` when no URL is given, applies in file-name order every module of `migrations/mongo/versions/` not yet recorded in the collection `schema_migrations` (`version`, `applied_at` UTC), idempotent (a second run does nothing).
+- `migrations/mongo/versions/202612030100_create_extractions.py`: `apply(database)`: create the collection `extractions` with a `$jsonSchema` validator (`validationLevel` `strict`, `validationAction` `error`) of the shape of `schema_version` `1.0`: required `job_id`, `owner`, `schema_version` (`"1.0"`), `state` (enum of the three stored values), `mode`, `flow_id`, `flow_version`, `input_sha256` and `output_sha256` (pattern `^[0-9a-f]{64}$`), `pages` (array of objects with `page` int, `ocr_text` string, `lines` array, `flags` array), `proposals` array, `content_sha256`, `created_at` (date); optional `htr`, `analysis`, `validation` (object or null); if the collection exists, `collMod` with the same validator instead; then `create_index([("job_id", 1)], unique=True, name="uq_extractions_job_id")`. `revert(database)` drops the index and the collection. Both safe to re-run.
+
+## Tests
+| Test | Setup → expectation | REQ |
+|---|---|---|
+| `tests/unit/repositories/extraction/test_mapping.py` | round trip of a full record, of one without `htr`/`analysis`, of one with a validation; enumerations and dates; an unmappable document raises `UnmappableDocumentError` | REQ-EXT-010 |
+| `tests/integration/repositories/extraction/test_mongo_extractions.py` (marker `integration`, `mongo:7.0` container with authentication, the runner applied) | add and get equal; a second add for the same job leaves one document; `set_validation` once wins, a second returns `None`; two concurrent calls → exactly one winner; the machine fields and `content_sha256` are untouched after validation; `$jsonSchema` refuses a document without `content_sha256` and with a bad state; unique index present; unknown job → `None`; a dirty stored document → `None` plus a warning without the job's text | REQ-EXT-009, REQ-EXT-010, REQ-EXT-012 |
+| same file | the idempotency key and request hash are stored in `validation` and read back | REQ-EXT-015 |
+| same file | a stopped container or wrong port → `ExtractionUnavailableError` | REQ-EXT-009 |
+| `tests/integration/migrations/test_mongo_migrations.py` | `run` twice records one version; `--down` removes the collection; re-applying works | REQ-EXT-009 |
+
+## Acceptance
+`uv run pytest tests/unit/repositories/extraction -q && uv run pytest tests/integration/repositories/extraction tests/integration/migrations/test_mongo_migrations.py -m integration -q && uv run mypy src && uv run lint-imports`
