@@ -57,7 +57,7 @@ class ClamdClient:
                     await self._within_timeout(writer.drain())
                     reply = await reader.readuntil(b"\0")
                 finally:
-                    writer.close()
+                    await self._close(writer)
         except (OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as exc:
             raise ClamdUnavailableError("clamd did not answer") from exc
         return self._parse(reply)
@@ -65,6 +65,20 @@ class ClamdClient:
     async def _within_timeout[T](self, awaitable: Awaitable[T]) -> T:
         async with asyncio.timeout(self._timeout):
             return await awaitable
+
+    async def _close(self, writer: asyncio.StreamWriter) -> None:
+        """Closes and waits for the transport, so none is left pending (a `ResourceWarning` otherwise).
+
+        A graceful close first flushes the send buffer, which never ends with a daemon that stopped reading: after
+        the inactivity timeout the transport is aborted instead. A reset connection is already closed.
+        """
+        writer.close()
+        try:
+            await self._within_timeout(writer.wait_closed())
+        except TimeoutError:
+            writer.transport.abort()
+        except OSError:
+            return
 
     async def ping(self) -> None:
         try:
@@ -75,7 +89,7 @@ class ClamdClient:
                     await writer.drain()
                     reply = await reader.readuntil(b"\0")
                 finally:
-                    writer.close()
+                    await self._close(writer)
         except (OSError, TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as exc:
             raise ClamdUnavailableError("clamd did not answer") from exc
         if reply.rstrip(b"\0").strip() != b"PONG":
