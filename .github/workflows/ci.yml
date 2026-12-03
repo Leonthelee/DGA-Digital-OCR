@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
+      - run: uv run lint-imports
+      # On main the design must be approved; on a branch drafts are allowed.
+      - run: |
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            uv run python scripts/check_design.py --require-approved
+          else
+            uv run python scripts/check_design.py
+          fi
+      - run: uv run python scripts/check_traceability.py
+      - run: uv run python scripts/check_rules.py
+      # Integration tests start Postgres with testcontainers (Docker is available on the runner).
+      - run: uv run pytest tests/unit tests/integration -m "not ocr_tools" -q
+      - run: uv run pip-audit
+        continue-on-error: true  # a warning until the baseline is clean (dependencies.md#5)
+
+  ocr-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv export --no-dev --no-hashes -o requirements.txt
+      - run: docker build --target test -t dga-ocr:test .
+      - run: docker run --rm dga-ocr:test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [checks]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv export --no-dev --no-hashes -o requirements.txt
+      - run: docker compose up -d --wait --build
+      - run: uv run pytest tests/e2e -m e2e -q
+      - if: always()
+        run: docker compose logs app
+      - if: always()
+        run: docker compose down -v

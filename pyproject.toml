@@ -1,0 +1,204 @@
+[project]
+name = "dga-digital-ocr"
+version = "0.1.0"
+description = "DGA OCR service: adds a searchable text layer to scanned PDFs without changing their images (SDD, hexagonal)"
+requires-python = ">=3.12"
+dependencies = [
+    # Application
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.5",
+    "httpx>=0.27",
+    "tenacity>=8.2",    # retries with backoff and jitter (see .claude/rules/resilience.md)
+    "pyjwt[crypto]>=2.9",
+    "python-multipart>=0.0.9",  # reads multipart/form-data (POST /jobs)
+    # PDF and OCR (repositories/ocr only)
+    "pikepdf>=9.0",
+    "ocrmypdf>=16.0",
+    "pillow>=10.4",
+    # Databases
+    "sqlalchemy[asyncio]>=2.0",   # Postgres
+    "alembic>=1.13",              # SQL migrations
+    "asyncpg>=0.29",              # Postgres driver
+    # Observability
+    "structlog>=24.1",
+    "prometheus-client>=0.20",
+    "opentelemetry-sdk>=1.27",
+    "opentelemetry-instrumentation-fastapi>=0.48b0",
+    "sentry-sdk>=2.0",
+]
+
+[project.optional-dependencies]
+cache = [
+    "redis>=5.0",       # shared cache, locks and counters (see .claude/rules/caching.md)
+    "cachetools>=5.3",  # in-process LRU/TTL for async functions
+]
+
+queue = [
+    "nats-py>=2.7",     # NATS JetStream client (see .claude/rules/jobs.md)
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-mock>=3.14",
+    "pytest-cov>=5.0",
+    "testcontainers>=4.8",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "import-linter>=2.0",
+    "pyyaml>=6.0",
+    "jsonref>=1.1",
+    "pre-commit>=3.7",
+    "pip-audit>=2.7",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# Beyond style, these rules enforce project rules mechanically (see .claude/rules/enforcement.md):
+#   DTZ   timezone-aware datetimes only (all times are UTC)      T20  no print()
+#   BLE   no blind `except Exception`                            ERA  no commented-out code
+#   TID   banned libraries and APIs (see banned-api below)       C90  bounded function complexity
+select = ["E", "F", "I", "B", "UP", "N", "SIM", "ASYNC", "S", "DTZ", "T20", "BLE", "ERA", "TID", "C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"  # absolute imports from `src` only
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"requests".msg = "Use httpx (dependencies.md)."
+"pytz".msg = "Use datetime with UTC; zoneinfo only in a legacy mapper (coding.md)."
+"loguru".msg = "Use structlog via src.core.logging (observability.md)."
+"jose".msg = "Use pyjwt (dependencies.md)."
+"motor".msg = "Use pymongo's native async API (data-access.md)."
+"beanie".msg = "ODMs need an ADR (data-access.md)."
+"mongoengine".msg = "ODMs need an ADR (data-access.md)."
+"celery".msg = "Use a Kubernetes CronJob or NATS JetStream (jobs.md)."
+"rq".msg = "Use a Kubernetes CronJob or NATS JetStream (jobs.md)."
+"apscheduler".msg = "Use a Kubernetes CronJob (jobs.md)."
+"os.getenv".msg = "Read configuration only through src.core.settings (configuration.md)."
+"os.environ".msg = "Read configuration only through src.core.settings (configuration.md)."
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ERA001"]
+"scripts/**" = ["T201"]  # scripts report to the terminal
+# Hooks run outside the application: they read the environment Claude Code gives them and run subprocesses.
+"scripts/hooks/**" = ["TID251", "S603", "S607"]
+"tests/unit/scripts/test_hooks.py" = ["TID251", "S603"]
+"tests/unit/scripts/design_sample.py" = ["E501"]  # embedded file contents (a fixture), not code
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "ocr_tools: needs ocrmypdf, tesseract and verapdf; runs inside the test image",
+    "req(id): requisito de la spec de diseño que cubre el test (ej. REQ-STA-001)",
+    "integration: usa bases de datos reales o TestClient con la app",
+    "e2e: prueba el sistema completo por HTTP",
+]
+
+# ---- Layer contracts (hexagonal architecture) --------------------------------
+# For each new domain, add a "forbidden" contract that prevents
+# src.domains.<x> / src.repositories.<x> / src.adapters.<x> from importing those of another domain.
+[tool.importlinter]
+root_package = "src"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core does not depend on upper layers"
+type = "forbidden"
+source_modules = ["src.core"]
+forbidden_modules = ["src.domains", "src.repositories", "src.adapters", "src.infrastructure"]
+
+[[tool.importlinter.contracts]]
+name = "domains do not depend on repositories, adapters or infrastructure"
+type = "forbidden"
+source_modules = ["src.domains"]
+forbidden_modules = ["src.repositories", "src.adapters", "src.infrastructure"]
+
+[[tool.importlinter.contracts]]
+name = "infrastructure does not know the domain"
+type = "forbidden"
+source_modules = ["src.infrastructure"]
+forbidden_modules = ["src.domains", "src.repositories", "src.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "repositories do not depend on adapters"
+type = "forbidden"
+source_modules = ["src.repositories"]
+forbidden_modules = ["src.adapters"]
+
+# Direct imports are forbidden; indirect ones via src.container (composition root) are allowed.
+[[tool.importlinter.contracts]]
+name = "adapters use services, not repositories"
+type = "forbidden"
+source_modules = ["src.adapters"]
+forbidden_modules = ["src.repositories"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "jobs use services, not repositories"
+type = "forbidden"
+source_modules = ["src.jobs"]
+forbidden_modules = ["src.repositories"]
+allow_indirect_imports = true
+
+# External libraries per layer (see .claude/rules/dependencies.md)
+[[tool.importlinter.contracts]]
+name = "domains have no frameworks or drivers"
+type = "forbidden"
+source_modules = ["src.domains"]
+forbidden_modules = [
+    "fastapi", "starlette", "pydantic", "pydantic_settings", "sqlalchemy", "asyncpg", "pyodbc",
+    "pymongo", "httpx", "jwt", "redis", "cachetools", "pikepdf", "ocrmypdf", "PIL",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "core has no frameworks or drivers"
+type = "forbidden"
+source_modules = ["src.core"]
+forbidden_modules = [
+    "fastapi", "starlette", "sqlalchemy", "asyncpg", "pyodbc", "pymongo", "httpx", "jwt", "redis",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "only repositories and infrastructure use data drivers"
+type = "forbidden"
+source_modules = ["src.adapters", "src.jobs"]
+forbidden_modules = ["sqlalchemy", "asyncpg", "pyodbc", "pymongo", "redis"]
+allow_indirect_imports = true
+
+# Coverage for the quality report and SonarQube (coverage.xml). Relative paths so Sonar maps each line to its file.
+[tool.coverage.run]
+source = ["src"]
+branch = true
+relative_files = true
+
+[tool.coverage.report]
+show_missing = true
+
+[[tool.importlinter.contracts]]
+name = "only repositories use the PDF and OCR libraries"
+type = "forbidden"
+source_modules = ["src.adapters", "src.jobs", "src.infrastructure", "src.core", "src.domains"]
+forbidden_modules = ["pikepdf", "ocrmypdf", "PIL"]
+allow_indirect_imports = true

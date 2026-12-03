@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.codegraph/
+.codebase-memory/
+.cursor/
+.import_linter_cache/
+
+# Quality report (CI)
+coverage.xml
+report.xml
+test.log
+datos-crudos/
+informe-calidad/
+informes-pdf/
+.sonar/
+.coverage

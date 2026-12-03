@@ -1,0 +1,63 @@
+# Local stack of specs/design/ocr/local-environment.md (check_rules.py verifies both agree).
+# Migrations are not run here: the e2e setup runs `alembic upgrade head` before the tests (migrations.md: never at API
+# startup). Until the tables exist the app keeps retrying its startup recovery and readiness reports the registry.
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+    image: dga-ocr:dev
+    ports:
+      - "8006:80"
+    environment:
+      APP_SERVICE_NAME: ocr
+      APP_POSTGRES_URL: postgresql+asyncpg://ocr:ocr@postgres:5432/ocr
+      APP_CLAMAV_ENABLED: "true"
+      APP_CLAMAV_HOST: clamav
+      APP_CLAMAV_PORT: "3310"
+      APP_OCR_WORK_DIR: /tmp/ocr
+      APP_OCR_LANGUAGE: spa
+      APP_OCR_PDFA_LEVEL: 2b
+      APP_OCR_MAX_FILE_BYTES: "104857600"
+      APP_OCR_MAX_PAGES: "1000"
+      APP_OCR_MAX_RUNNING_JOBS: "4"
+      APP_OCR_JOB_TIMEOUT_SECONDS: "1800"
+      APP_OCR_RESULT_TTL_SECONDS: "86400"
+      APP_OCR_IDEMPOTENCY_TTL_SECONDS: "86400"
+    tmpfs:
+      - /tmp/ocr:size=2147483648,mode=1777
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost/ocr/v1/healthz/liveness')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: postgres:16.4
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ocr
+      POSTGRES_PASSWORD: ocr
+      POSTGRES_DB: ocr
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ocr"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:1.4
+    ports:
+      - "3311:3310"
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 120s
