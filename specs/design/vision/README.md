@@ -40,7 +40,7 @@ Input files this spec was built from:
 | `data-sources.md` | Annotations in Postgres, model store, dataset |
 | `errors.md` | Error catalog (RFC 9457) |
 | `dependencies.md` | Other domains, decisions and open questions |
-| `local-environment.md` | The `docker compose` stack, with a `gpu` profile |
+| `local-environment.md` | The `docker compose` stack, with a GPU override file |
 | `coverage.md` | Where every section of the input went |
 | `openapi.yaml` | HTTP contract (OpenAPI 3.1) |
 

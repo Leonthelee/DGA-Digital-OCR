@@ -24,3 +24,4 @@ Every section of the input is accounted for here, so nothing it says is silently
 | Open: HTR model, validation place, n8n license, which MongoDB | flows-design-conversation.md §15 | other | covered | `dependencies.md` | |
 | Answers: Kraken, Ollama with Mistral Small, own validation screen, new MongoDB, CER thresholds, 5,000 lines, router 30%, `mode` field | flows-design-conversation.md §16 | rule | covered | `REQ-EXT-019` | |
 | Starting values of `htr` and `aiAnalysis` | flows-design-conversation.md §17 | rule | elsewhere | `flows` | |
+| Answers on the implementation questions: Kraken 7.2, evidence normalization, `llm` stub service, GPU override, Ollama digest, test weights, fields added by a person | flows-design-conversation.md §18 | rule | covered | `REQ-EXT-006` | |
