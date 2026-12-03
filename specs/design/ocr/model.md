@@ -61,7 +61,7 @@ queued ──► running ──► completed
 
 ## Business rules and edge cases
 1. A PDF of 0 pages is not a parsable PDF for this service and answers `OCR-422-003` (REQ-OCR-003).
-2. The resolution of a page with several images is checked for each image. Whether a small image (a logo or a stamp pasted on a page) can fail the page is not decided; see `dependencies.md`, open question 4 (REQ-OCR-011).
+2. Only the largest image of a page (by area drawn on the page) is judged for resolution and color; logos and stamps never reject a page (`dependencies.md`, decision 14) (REQ-OCR-011, REQ-OCR-012).
 3. 1-bit (black and white) images fail `unsupportedColorMode`; decided by the owner on 2026-12-02 (`dependencies.md`, decision 9) (REQ-OCR-012).
 4. A page rotated with the PDF `/Rotate` attribute is judged by how it is displayed, not by how it is stored (REQ-OCR-013).
 5. The flag `fineDetail` applies to every page of the job; a document that mixes text and fine graphics is sent with `fineDetail` `true` (REQ-OCR-011).

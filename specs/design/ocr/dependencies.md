@@ -5,13 +5,13 @@ This domain calls no other domain of the canonical API. The caller, not this ser
 
 External systems and programs:
 - **ClamAV** (`clamd`, INSTREAM over TCP): scans the input and the output. Fails closed.
-- **OCR engine**: OCRmyPDF with Tesseract and the Spanish language data, run as a program inside the container. Proposed in the interview; see open question 10 for licenses.
-- **PDF/A validator**: run inside the container after OCR (veraPDF proposed). See open question 8.
+- **OCR engine**: OCRmyPDF with Tesseract and the Spanish language data, run as a program inside the container. Licenses are a follow-up (below).
+- **PDF/A validator**: veraPDF, run inside the container after OCR (decision 13).
 - **KrakenD** and **BFF**: as in `security.md`.
-- **Source of the scans**: today the scanned PDFs are in the document platform of Microsystem (mopdga). How they reach this service is open (open question 13).
+- **Source of the scans**: today the scanned PDFs are in the document platform of Microsystem (mopdga). Which system calls this service is a follow-up (below).
 
 ## Decisions
-Proposals made in the design conversation (`interview`, 2026-11-26 and 2026-12-02). They hold for this draft and can be changed in review.
+Decisions 1 to 7 were proposed in the design conversation and accepted by the owner; 8 to 21 are answers of the owner.
 
 1. The service is asynchronous: `POST /jobs` answers 202 and the caller polls `GET /jobs/{jobId}`. OCR of a long scan does not fit the gateway timeout.
 2. The service adds a text layer and never changes the images (REQ-OCR-016).
@@ -24,22 +24,37 @@ Proposals made in the design conversation (`interview`, 2026-11-26 and 2026-12-0
 9. **Owner, 2026-12-02:** 1-bit scans are rejected with `unsupportedColorMode` (REQ-OCR-012).
 10. **Owner, 2026-12-02:** the job registry is Postgres (`data-sources.md`).
 11. **Owner, 2026-12-02:** the service has its own repository and deployment. The draft was first written in `documents` (branch `spec/ocr`) and moved to this repository on 2026-12-02.
+12. **Owner, 2026-12-03:** default limits, all configurable and to be recalibrated with real scans:
+
+| Setting | Default |
+|---|---|
+| `APP_OCR_MAX_FILE_BYTES` | 536870912 (512 MiB) |
+| `APP_OCR_MAX_PAGES` | 1000 |
+| `APP_OCR_MAX_RUNNING_JOBS` | 4 |
+| `APP_OCR_JOB_TIMEOUT_SECONDS` | 1800 (30 minutes) |
+| `APP_OCR_RESULT_TTL_SECONDS` | 86400 (24 hours) |
+| `APP_OCR_IDEMPOTENCY_TTL_SECONDS` | 86400 (24 hours) |
+
+13. **Owner, 2026-12-03:** the output is PDF/A-2b (`APP_OCR_PDFA_LEVEL` = `2b`), validated with veraPDF (REQ-OCR-018).
+14. **Owner, 2026-12-03:** the resolution and color checks judge only the largest image of each page, which carries the scan; smaller images (logos, stamps) never reject a page (REQ-OCR-011, REQ-OCR-012).
+15. **Owner, 2026-12-03:** rows of the job registry are not deleted until the Tabla de Retención Documental sets a period for them (`data-sources.md`).
+16. **Owner, 2026-12-03:** the physical preparation (§7.1), the choice of scanner and the capture (§7.2 A and B), the staff and training (§6.2.1), the hardware (§6.2.2), the daily operation (§6.3), the quality control and FEA (§7.3) and the physical referral (§8 step 5) are out of scope.
+17. **Owner, 2026-12-03:** the original sheet size (§8) is checked by the human quality control, not by this service.
+18. **Owner, 2026-12-03:** compression (§8) is a task of the capture software; this service keeps the images as they are.
+19. **Owner, 2026-12-03:** `fineDetail` is set per document by whoever captures it, and the calling system sends it.
+20. **Owner, 2026-12-03:** the spec cites the procedure as written. The difference between "DFL 1 de 2021" (§4, §6.1) and "de 2020" (footnote 1) is reported to the Unidad de Gestión Documental (follow-up below).
+21. **Owner, 2026-12-03:** the four items below that need other teams are follow-ups before production, not blockers of the build. The service is built and tested locally, and no real document is processed until they are closed.
+
+## Follow-ups outside the design
+| Follow-up | Owner | When | Related |
+|---|---|---|---|
+| **Blocking before production.** Decide who checks the scopes `ocr.jobs:write` and `ocr.jobs:read`: there is no BFF in front of the services today (same question as `documents`). | Owner and KrakenD team | Before exposing real documents | `security.md` |
+| Confirm the licenses for the exact versions in the image: OCRmyPDF (recent releases MPL-2.0), Tesseract (Apache-2.0), Ghostscript (AGPL-3.0, used by OCRmyPDF for PDF/A) and veraPDF, run unmodified as programs inside the container. | Owner and legal | Before production | Decision 13 |
+| Define which system calls this service with the PDFs of the Microsystem platform (mopdga), with which identity, and whether it also uploads the result with `documents`. | Owner | Before production | `README.md` |
+| Ask whether the PDF editor of SNIA (snia.mop.gob.cl) has an API a service can use, and compare it with this service if it does. | Owner | Before production | `README.md` |
+| Report to the Unidad de Gestión Documental that the procedure cites DFL 1 of 2021 and of 2020. | Owner | When convenient | Decision 20 |
+| Set the retention of job rows when the Tabla de Retención Documental covers them. | Owner and Unidad de Gestión Documental | When the TRD is updated | Decision 15 |
+| Recalibrate the limits of decision 12 by measuring real scans (pages per document, size, OCR time per page). | Owner | Before production | Decision 12 |
 
 ## Open questions
-1. **Blocking before production.** Who checks the scopes `ocr.jobs:write` and `ocr.jobs:read`: there is no BFF in front of the services today (same question as `documents`).
-2. Resolved by decision 8.
-3. Resolved by decision 9.
-4. **Small images on a page.** Can a logo or stamp below the minimum resolution fail a page, or only the image that carries the scanned page?
-5. Resolved by decision 10.
-6. **Retention of job rows.** How long are rows of the registry kept, and does the Tabla de Retención Documental (§6.2.3) apply to them?
-7. **Default limits.** Values for `APP_OCR_MAX_FILE_BYTES`, `APP_OCR_MAX_PAGES`, `APP_OCR_MAX_RUNNING_JOBS`, `APP_OCR_JOB_TIMEOUT_SECONDS`, `APP_OCR_RESULT_TTL_SECONDS` and `APP_OCR_IDEMPOTENCY_TTL_SECONDS`. They need a measurement with real scans (pages per document, size, OCR time per page).
-8. **PDF/A level and validator.** Which level does the repository expect (PDF/A-1b, 2b or 3b) and is veraPDF acceptable as validator?
-9. Resolved by decision 11.
-10. **Licenses.** The license of OCRmyPDF must be checked for the exact version used (the interview assumed GPL-3.0; recent releases are published under MPL-2.0), Tesseract is Apache-2.0 and Ghostscript, which OCRmyPDF uses for PDF/A, is AGPL-3.0. Confirm with the team that running them unmodified as programs inside the container is acceptable.
-11. **Compression.** The procedure asks lossless compression, only when the visual content passes 20% (§8, compression row). This service does not recompress (REQ-OCR-016). Is compression a task of the capture software?
-12. **Who sets `fineDetail`.** The procedure asks 600 dpi for documents with fine details (§8). Who decides it for each document: the person who captures, the system that sends the job, or a rule by document type?
-13. **Source of the scans and caller.** Which system calls this service with the PDFs of the Microsystem platform (mopdga), and with which identity? Does that system also upload the result with `documents`?
-14. **SNIA PDF editor.** The owner pointed at the PDF editor of SNIA (snia.mop.gob.cl), which can add OCR but needs a personal login. Does it have an API a service can use? If it does, compare it with this design before building.
-15. **Out of scope.** Confirm that the physical preparation (§7.1), the choice of scanner and the capture itself (§7.2 A and B), the staff and training (§6.2.1), the hardware (§6.2.2), the quality control and FEA (§7.3) and the physical referral (§8 step 5) stay out of this service.
-16. **Page size.** The procedure asks to keep the original size of the sheet (§8, sheet size row). The service cannot know the paper size. Is it left to the human quality control?
-17. **Legal reference in the input.** The procedure cites "Decreto con Fuerza de Ley 1 de 2021" in §4 and §6.1 and "decreto con fuerza de ley N° 1, de 2020" in its footnote 1. Which one should the spec cite?
+None.

@@ -52,4 +52,4 @@ Input files this spec was built from:
 | `openapi.yaml` | HTTP contract (OpenAPI 3.1) |
 
 ## Status
-draft
+approved (owner, 2026-12-03)

@@ -15,13 +15,13 @@ A scan that fails a capture check is **not** an HTTP error: the job was accepted
 | OCR-409-002 | 409 | The result was asked for a job that is not `completed`. |
 | OCR-413-001 | 413 | The file is larger than `APP_OCR_MAX_FILE_BYTES`. |
 | OCR-415-001 | 415 | The body is not `multipart/form-data`. |
-| OCR-422-001 | 422 | A field does not meet the contract (with `errors[]`): `file` or `hashSha256` missing, `hashSha256` not 64 hexadecimal digits, `fineDetail` not a boolean. |
+| OCR-422-001 | 422 | A field does not meet the contract (with `errors[]`): `file` or `hashSha256` missing, `hashSha256` not 64 hexadecimal digits, `fineDetail` not a boolean, `Idempotency-Key` missing or not a UUID. |
 | OCR-422-002 | 422 | The hash does not match the received content. |
 | OCR-422-003 | 422 | The file is not a PDF that can be parsed, or it has no pages. |
 | OCR-422-004 | 422 | The PDF is encrypted or protected by a password. |
 | OCR-422-005 | 422 | The PDF already carries a digital signature. |
 | OCR-422-006 | 422 | The PDF has more pages than `APP_OCR_MAX_PAGES`. |
 | OCR-422-007 | 422 | The antivirus found malware in the file. |
-| OCR-500-000 | 500 | Unexpected failure (generic). The response carries only a fixed message and the `trace`. |
+| OCR-500-001 | 500 | Unexpected failure (generic). The response carries only a fixed message and the `trace`. |
 | OCR-503-001 | 503 | The antivirus is disabled, unreachable or failing; the file is not processed. With `Retry-After`. |
 | OCR-503-002 | 503 | The job registry is unavailable. With `Retry-After`. |

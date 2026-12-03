@@ -17,7 +17,7 @@ The request travels client, then gateway (KrakenD), then BFF, then this service.
 | BFF | Validates `ocr.jobs:write` and `ocr.jobs:read`, and answers 403 when the scope is missing. |
 | This service | Reads `sub` to bind each job to its owner. It does not verify the signature, does not check scopes and never emits 403. It answers 401 `OCR-401-001` when the token is unreadable or has no `sub` (REQ-OCR-024). |
 
-The `documents` domain has the same open question: today there is no BFF in front of the service. Until it is decided who checks the scopes, the service must not be exposed with real documents (`dependencies.md`, open question 1).
+The `documents` domain has the same open question: today there is no BFF in front of the service. Until it is decided who checks the scopes, the service must not be exposed with real documents (`dependencies.md`, follow-up blocking before production).
 
 ## Personal data
 Unlike `documents`, this service **reads the content** of the files: the communications received by the Oficinas de Partes carry personal data (names, RUT, addresses) and the OCR turns it into text. Therefore:

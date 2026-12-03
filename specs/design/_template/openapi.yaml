@@ -1,0 +1,76 @@
+openapi: 3.1.0
+info:
+  title: <Domain> API
+  version: 1.0.0
+  description: Contract of the <domain> domain. Source of truth of the endpoints.
+servers:
+  - url: /<domain>/v1
+paths:
+  /things:
+    get:
+      operationId: listThings
+      summary: List things
+      tags: [things]
+      security:
+        - bearerAuth: ["<domain>.things:read"]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: size
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Paginated collection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThingCollection"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Problem:
+      description: RFC 9457 error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Thing:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string }
+        name: { type: string }
+    ThingCollection:
+      type: object
+      required: [items, size, page, pages, total]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Thing" }
+        size: { type: integer }
+        page: { type: integer }
+        pages: { type: integer }
+        total: { type: integer }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        trace: { type: string }

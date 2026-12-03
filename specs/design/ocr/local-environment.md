@@ -28,13 +28,13 @@ Variables the `app` container receives. Only local values.
 | `APP_CLAMAV_PORT` | `3310` | |
 | `APP_OCR_WORK_DIR` | `/tmp/ocr` | A `tmpfs` volume with a size limit in compose, emptied by `docker compose down -v` |
 | `APP_OCR_LANGUAGE` | `spa` | |
-| `APP_OCR_PDFA_LEVEL` | `2b` | Proposed; open question 8 |
-| `APP_OCR_MAX_FILE_BYTES` | `104857600` | 100 MiB, local test value only; the real default is open question 7 |
-| `APP_OCR_MAX_PAGES` | `500` | Local test value only |
-| `APP_OCR_MAX_RUNNING_JOBS` | `2` | Local test value only |
-| `APP_OCR_JOB_TIMEOUT_SECONDS` | `300` | Local test value only |
-| `APP_OCR_RESULT_TTL_SECONDS` | `3600` | Local test value only |
-| `APP_OCR_IDEMPOTENCY_TTL_SECONDS` | `86400` | Local test value only |
+| `APP_OCR_PDFA_LEVEL` | `2b` | Decision 13 |
+| `APP_OCR_MAX_FILE_BYTES` | `104857600` | 100 MiB, local test value; default 512 MiB (decision 12) |
+| `APP_OCR_MAX_PAGES` | `1000` | Default (decision 12) |
+| `APP_OCR_MAX_RUNNING_JOBS` | `4` | Default (decision 12) |
+| `APP_OCR_JOB_TIMEOUT_SECONDS` | `1800` | Default (decision 12) |
+| `APP_OCR_RESULT_TTL_SECONDS` | `86400` | Default (decision 12) |
+| `APP_OCR_IDEMPOTENCY_TTL_SECONDS` | `86400` | Default (decision 12) |
 
 ## Seed data
 | Data | Used by | How it is loaded |

@@ -37,3 +37,16 @@ The owner works under ISO/IEC 27001 (KRONOS cycle).
 - 1-bit (black and white) scans are rejected; the document goes back to capture.
 - The job registry is kept in Postgres.
 - The box is its own service, with its own repository and deployment, not a domain of `documents`.
+
+## 12. Answers of the owner, 2026-12-03
+- Default limits: 512 MiB per file, 1000 pages, 4 jobs running at once, 30 minutes per job, result kept 24 hours, idempotency key kept 24 hours; to be recalibrated with real scans.
+- Output PDF/A-2b, validated with veraPDF.
+- Only the largest image of each page is judged for resolution and color; logos and stamps never reject a page.
+- Job rows are kept until the Tabla de Retención Documental sets a period.
+- Out of scope confirmed: physical preparation, scanner and capture, staff and training, hardware, quality control and FEA, physical referral.
+- The original sheet size is checked by the human quality control.
+- Compression is a task of the capture software.
+- `fineDetail` is set per document by whoever captures it.
+- The procedure is cited as written; the DFL 1 year difference is reported to the Unidad de Gestión Documental.
+- Scopes, licenses, the calling system and the SNIA editor are follow-ups before production, not blockers of the build.
+- The design is approved.
