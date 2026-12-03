@@ -33,7 +33,8 @@ def test_a_fixed_vector_pins_the_algorithm() -> None:
 
 
 def test_canonical_json_keeps_non_ascii_text() -> None:
-    assert canonical_json({"b": "Ωmega", "a": [1, 2.5]}) == '{"a":[1,2.5],"b":"año"}'.encode()
+    text = "Ωmega"  # a non-ASCII letter, written as an escape so the source stays ASCII
+    assert canonical_json({"b": text, "a": [1, 2.5]}) == ('{"a":[1,2.5],"b":"' + text + '"}').encode()
     assert result_sha256([1]) == hashlib.sha256(b"[1]").hexdigest()
 
 
