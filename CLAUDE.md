@@ -1,6 +1,6 @@
 # Canonical API: repository instructions
 
-FastAPI service for one or several domains of the canonical APIs, built with **SDD**: design specs rule, code is derived from them and verified against them. Everything in this repository is in **English**.
+FastAPI service for one or several domains of the canonical APIs, built with **SDD**: design specs rule, code is derived from them and verified against them. Everything in this repository is in **English**, except the root presentation documents (`README.md`, `CHANGELOG.md`, `SECURITY.md`, `AUTHORS.md`), which are in Spanish (`conventions.md#1`).
 
 ## Hard rules: code graphs (mandatory, also for sub-agents)
 

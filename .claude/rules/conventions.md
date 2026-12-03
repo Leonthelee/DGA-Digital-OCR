@@ -1,7 +1,7 @@
 # Conventions
 
 ## Language: everything in English
-1. **English everywhere:** identifiers, comments, docstrings, specs (design and implementation), rules, skills, READMEs, commits, PR text, log event names, error `title`/`detail`, OpenAPI descriptions.
+1. **English everywhere:** identifiers, comments, docstrings, specs (design and implementation), rules, skills, READMEs inside folders, commits, PR text, log event names, error `title`/`detail`, OpenAPI descriptions. **Exception:** the presentation documents at the root (`README.md`, `CHANGELOG.md`, `SECURITY.md`, `AUTHORS.md`) are in Spanish, the language of the DGA readers, following the owner's presentation standard (user-facing text, `coding.md#13`).
 2. **Exceptions:** legacy source data values, proper nouns (institutions, untranslatable legal terms), quoted source material in `specs/design/`.
 3. No Spanish identifiers. Legacy Spanish names only inside the repository mapper (`patterns.md`).
 

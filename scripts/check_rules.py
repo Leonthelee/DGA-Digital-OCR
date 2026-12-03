@@ -193,7 +193,8 @@ def check_language(root: Path) -> list[str]:
     problems: list[str] = []
     files = _text_files(
         root,
-        ("src", "tests", "scripts", ".claude", "specs/implementation", "README.md", "CLAUDE.md"),
+        # Root presentation documents (README, CHANGELOG, SECURITY, AUTHORS) are in Spanish on purpose (conventions#1).
+        ("src", "tests", "scripts", ".claude", "specs/implementation", "CLAUDE.md"),
         (".py", ".md", ".js", ".yaml", ".toml"),
     )
     for path in files:
