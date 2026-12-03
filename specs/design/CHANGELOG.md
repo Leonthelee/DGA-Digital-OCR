@@ -45,3 +45,12 @@ Changed:
 - `specs/design/extraction/model.md`, `dependencies.md` (decisions 12 to 18), `specs/design/vision/dependencies.md` (decisions 16 and 17), coverage ledgers.
 
 Closed: 2026-12-03
+
+## Change 5 - 2026-12-03
+
+Reason: REQ-FLOW-013 makes both branches of the bootstrap flow `captureCheck` then `ocr`, while rule 6 of the flow composition rules allowed a node id only once in the whole flow, so the bootstrap flow broke its own rule. The owner chose to read rule 6 per path that can run.
+
+Changed:
+- `specs/design/flows/model.md`, flow composition rule 6: a node id appears at most once in each path that can run (`head`, one branch, `tail`) and always with the same version; the branches may share a node.
+
+Closed: 2026-12-03
