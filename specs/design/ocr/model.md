@@ -9,6 +9,7 @@
 | `owner` | text | `sub` of the token that created the job. Never exposed. |
 | `state` | `JobState` | See below. |
 | `fine_detail` | boolean | Declared by the caller; raises the minimum resolution to 600 dpi (REQ-OCR-011). Default `false`. |
+| `requested_mode` | `auto`, `normalized` or `oldHandwriting` | Sent by the caller, default `auto`; the mode that ran is in the run manifest (`flows`). |
 | `input_hash_sha256` | text, 64 lowercase hex | Checked against the caller's hash on receipt (REQ-OCR-002). |
 | `output_hash_sha256` | text, 64 lowercase hex, nullable | Set only when `completed` (REQ-OCR-020). |
 | `page_count` | integer | Pages of the input. |

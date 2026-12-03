@@ -1,0 +1,119 @@
+openapi: 3.1.0
+info:
+  title: Vision API
+  version: 1.0.0
+  description: |
+    Contrato del dominio `vision`. Fuente de verdad de los endpoints.
+
+    Anotaciones del nodo `visionLayout` de un trabajo de OCR: regiones por página (escritura a mano,
+    texto mecanografiado, timbres, sellos, firmas, tablas, planos y daño) y avisos para el control
+    de calidad humano. Son **orientativas**: el nodo nunca modifica el PDF y nunca decide el estado
+    del trabajo de OCR.
+
+    El token lo valida KrakenD. El BFF valida el scope (`vision.annotations:read`). El servicio solo
+    lee el `sub` del token; no verifica la firma, no revisa scopes y nunca emite 403.
+servers:
+  - url: /vision/v1
+tags:
+  - name: annotations
+    description: Anotaciones de los trabajos de OCR
+paths:
+  /jobs/{jobId}/annotations:
+    get:
+      operationId: getVisionAnnotations
+      summary: Consultar las anotaciones de visión de un trabajo de OCR
+      description: |
+        Solo el dueño del trabajo de OCR las ve; para cualquier otro responde 404.
+
+        **Scope que exige el BFF:** `vision.annotations:read`.
+      tags: [annotations]
+      security:
+        - bearerAuth: ["vision.annotations:read"]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Identificador del trabajo de OCR (UUID).
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Las anotaciones
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Annotations' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de Keycloak. Lo valida KrakenD; el BFF valida el scope; el servicio solo lee el `sub`.
+  schemas:
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    Region:
+      type: object
+      required: [class, box, confidence]
+      properties:
+        class:
+          type: string
+          enum: [handwriting, oldHandwriting, typewritten, stamp, seal, signature, table, drawing, damage]
+        box:
+          type: array
+          description: '`[left, top, right, bottom]` como fracción de la página mostrada, de 0 a 1.'
+          minItems: 4
+          maxItems: 4
+          items: { type: number, minimum: 0, maximum: 1 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+    PageAnnotation:
+      type: object
+      required: [page, regions, flags]
+      properties:
+        page: { type: integer, minimum: 1 }
+        regions:
+          type: array
+          items: { $ref: '#/components/schemas/Region' }
+        flags:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [handwritingPresent, fineDetailSuggested, damagePresent, authenticityMarksPresent]
+    Annotations:
+      type: object
+      required: [jobId, state, pages]
+      properties:
+        jobId: { type: string, format: uuid }
+        state:
+          type: string
+          enum: [pending, completed, failed, notRun]
+        reason:
+          type: [string, 'null']
+          enum: [modelIntegrityFailed, deviceUnavailable, timeout, processingError, null]
+        nodeVersion: { type: [string, 'null'] }
+        nodeContentSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        modelName: { type: [string, 'null'] }
+        weightsSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        device:
+          type: [string, 'null']
+          enum: [cpu, cuda, null]
+        resultSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        pages:
+          type: array
+          items: { $ref: '#/components/schemas/PageAnnotation' }
+        completedAt: { type: [string, 'null'], format: date-time }

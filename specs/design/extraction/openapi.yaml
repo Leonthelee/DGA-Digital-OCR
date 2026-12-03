@@ -1,0 +1,250 @@
+openapi: 3.1.0
+info:
+  title: Extraction API
+  version: 1.0.0
+  description: |
+    Contrato del dominio `extraction`. Fuente de verdad de los endpoints.
+
+    Registro JSON de cada documento procesado, guardado en MongoDB: texto por página con su origen
+    (OCR o reconocimiento de escritura a mano, HTR), avisos de visión, metadatos propuestos por un
+    agente de IA local (cada uno con su evidencia textual), hashes del PDF/A y validación de una
+    persona. Nada de este dominio escribe en el PDF.
+
+    El token lo valida KrakenD. El BFF valida el scope. El servicio solo lee el `sub` del token;
+    no verifica la firma, no revisa scopes y nunca emite 403.
+servers:
+  - url: /extraction/v1
+tags:
+  - name: extractions
+    description: Registros JSON de los trabajos de OCR
+paths:
+  /jobs/{jobId}:
+    get:
+      operationId: getExtraction
+      summary: Consultar el registro JSON de un trabajo de OCR
+      description: |
+        Acceso por rol: lo leen quienes tienen el scope; cada lectura queda registrada.
+
+        **Scope que exige el BFF:** `extraction.documents:read`.
+      tags: [extractions]
+      security:
+        - bearerAuth: ["extraction.documents:read"]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: El registro
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Extraction' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /jobs/{jobId}/validations:
+    post:
+      operationId: createExtractionValidation
+      summary: Validar o rechazar el registro JSON de un trabajo de OCR
+      description: |
+        Una persona distinta del dueño del trabajo valida o rechaza el registro, con correcciones
+        opcionales. La salida de las máquinas no se modifica; las correcciones quedan aparte.
+
+        **Scope que exige el BFF:** `extraction.documents:validate`.
+      tags: [extractions]
+      security:
+        - bearerAuth: ["extraction.documents:validate"]
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ValidationRequest' }
+      responses:
+        '201':
+          description: Validación registrada; devuelve el registro
+          headers:
+            Location: { $ref: '../_shared/canonico.yaml#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Extraction' }
+        '400': { $ref: '../_shared/canonico.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '415': { $ref: '../_shared/canonico.yaml#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de Keycloak. Lo valida KrakenD; el BFF valida el scope; el servicio solo lee el `sub`.
+  parameters:
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      description: Identificador del trabajo de OCR (UUID).
+      schema: { type: string, format: uuid }
+  schemas:
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    Box:
+      type: array
+      description: '`[left, top, right, bottom]` como fracción de la página mostrada, de 0 a 1.'
+      minItems: 4
+      maxItems: 4
+      items: { type: number, minimum: 0, maximum: 1 }
+    ProposalField:
+      type: string
+      enum: [documentDate, fileNumber, parties, documentType, region, summary]
+    HtrLine:
+      type: object
+      required: [index, box, text, confidence, lowConfidence]
+      properties:
+        index: { type: integer, minimum: 0 }
+        box: { $ref: '#/components/schemas/Box' }
+        text: { type: string }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        lowConfidence: { type: boolean }
+        regionClass:
+          type: [string, 'null']
+          enum: [handwriting, oldHandwriting, null]
+    PageText:
+      type: object
+      required: [page, ocrText, lines, flags]
+      properties:
+        page: { type: integer, minimum: 1 }
+        ocrText: { type: string }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/HtrLine' }
+        flags:
+          type: array
+          items:
+            type: string
+            enum: [handwritingPresent, fineDetailSuggested, damagePresent, authenticityMarksPresent]
+    NodeResult:
+      type: object
+      required: [state, nodeId, nodeVersion, nodeContentSha256]
+      properties:
+        state: { type: string, enum: [completed, failed] }
+        reason:
+          type: [string, 'null']
+          enum: [modelIntegrityFailed, deviceUnavailable, timeout, invalidOutput, processingError, null]
+        nodeId: { type: string }
+        nodeVersion: { type: string }
+        nodeContentSha256: { $ref: '#/components/schemas/Sha256' }
+        modelName: { type: [string, 'null'] }
+        weightsSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        resultSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+    Evidence:
+      type: object
+      required: [page, source, quote]
+      properties:
+        page: { type: integer, minimum: 1 }
+        source: { type: string, enum: [ocr, htr] }
+        quote: { type: string, minLength: 1, maxLength: 200 }
+    Proposal:
+      type: object
+      required: [field, value, evidence]
+      properties:
+        field: { $ref: '#/components/schemas/ProposalField' }
+        value: { type: string, minLength: 1, maxLength: 500 }
+        evidence:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Evidence' }
+    ProposalCorrection:
+      type: object
+      required: [field, value]
+      properties:
+        field: { $ref: '#/components/schemas/ProposalField' }
+        value:
+          type: [string, 'null']
+          maxLength: 500
+          description: '`null` descarta la propuesta.'
+    LineCorrection:
+      type: object
+      required: [page, index, text]
+      properties:
+        page: { type: integer, minimum: 1 }
+        index: { type: integer, minimum: 0 }
+        text: { type: string, maxLength: 2000 }
+    ValidationRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [validated, rejected] }
+        comment:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Obligatorio cuando `decision` es `rejected`.
+        proposalCorrections:
+          type: array
+          items: { $ref: '#/components/schemas/ProposalCorrection' }
+        lineCorrections:
+          type: array
+          items: { $ref: '#/components/schemas/LineCorrection' }
+    Validation:
+      type: object
+      required: [decision, validatedBy, validatedAt, validatedSha256]
+      properties:
+        decision: { type: string, enum: [validated, rejected] }
+        validatedBy: { type: string }
+        validatedAt: { type: string, format: date-time }
+        comment: { type: [string, 'null'] }
+        proposalCorrections:
+          type: array
+          items: { $ref: '#/components/schemas/ProposalCorrection' }
+        lineCorrections:
+          type: array
+          items: { $ref: '#/components/schemas/LineCorrection' }
+        validatedSha256: { $ref: '#/components/schemas/Sha256' }
+    Extraction:
+      type: object
+      required: [jobId, schemaVersion, state, mode, flowId, flowVersion, inputSha256, outputSha256, pages, proposals, contentSha256, createdAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        schemaVersion: { type: string, examples: ['1.0'] }
+        state: { type: string, enum: [pendingValidation, validated, rejected] }
+        mode: { type: string, enum: [normalized, oldHandwriting] }
+        flowId: { type: string }
+        flowVersion: { type: string }
+        inputSha256: { $ref: '#/components/schemas/Sha256' }
+        outputSha256: { $ref: '#/components/schemas/Sha256' }
+        pages:
+          type: array
+          items: { $ref: '#/components/schemas/PageText' }
+        htr:
+          oneOf:
+            - $ref: '#/components/schemas/NodeResult'
+            - type: 'null'
+        analysis:
+          oneOf:
+            - $ref: '#/components/schemas/NodeResult'
+            - type: 'null'
+        proposals:
+          type: array
+          items: { $ref: '#/components/schemas/Proposal' }
+        validation:
+          oneOf:
+            - $ref: '#/components/schemas/Validation'
+            - type: 'null'
+        contentSha256: { $ref: '#/components/schemas/Sha256' }
+        createdAt: { type: string, format: date-time }

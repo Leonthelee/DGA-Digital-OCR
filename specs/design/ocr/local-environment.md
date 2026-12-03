@@ -27,8 +27,7 @@ Variables the `app` container receives. Only local values.
 | `APP_CLAMAV_HOST` | `clamav` | |
 | `APP_CLAMAV_PORT` | `3310` | |
 | `APP_OCR_WORK_DIR` | `/tmp/ocr` | A `tmpfs` volume with a size limit in compose, emptied by `docker compose down -v` |
-| `APP_OCR_LANGUAGE` | `spa` | |
-| `APP_OCR_PDFA_LEVEL` | `2b` | Decision 13 |
+| `APP_FLOWS_OCR_FLOW_ID` | `ocrStandard` | The flow every job pins (REQ-OCR-029); language and PDF/A level come from its contracts |
 | `APP_OCR_MAX_FILE_BYTES` | `104857600` | 100 MiB, local test value; default 512 MiB (decision 12) |
 | `APP_OCR_MAX_PAGES` | `1000` | Default (decision 12) |
 | `APP_OCR_MAX_RUNNING_JOBS` | `4` | Default (decision 12) |

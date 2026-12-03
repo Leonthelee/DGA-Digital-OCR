@@ -1,0 +1,554 @@
+openapi: 3.1.0
+info:
+  title: Flows API
+  version: 1.0.0
+  description: |
+    Contrato del dominio `flows`. Fuente de verdad de los endpoints.
+
+    Contratos versionados por nodo y flujos de nodos que ejecuta cada trabajo de OCR. Un flujo tiene
+    una cabecera común, dos ramas (`normalized` para PDF normalizados y `oldHandwriting` para
+    manuscritos antiguos) y una cola obligatoria; el nodo `modeRouter` elige la rama. Un contrato
+    **parametriza** un tipo de nodo que el servicio ya implementa (umbrales, resoluciones, pesos del
+    modelo, tiempos); nunca trae código. Cada versión se propone como `draft` y la decide otra
+    identidad (cuatro ojos). Una versión decidida es inmutable y se identifica por el SHA-256 de su
+    JSON canónico. Cada trabajo de OCR fija la versión activa del flujo al crearse.
+
+    El token lo valida KrakenD. El BFF valida el scope. El servicio solo lee el `sub` del token;
+    no verifica la firma, no revisa scopes y nunca emite 403.
+servers:
+  - url: /flows/v1
+tags:
+  - name: nodes
+    description: Contratos de nodo y sus versiones
+  - name: flows
+    description: Flujos y sus versiones
+  - name: runs
+    description: Manifiestos de ejecución de los trabajos de OCR
+paths:
+  /nodes:
+    get:
+      operationId: listNodeContractVersions
+      summary: Listar versiones de contratos de nodo
+      description: |
+        Ordenadas por nodo y luego por versión descendente.
+
+        **Scope que exige el BFF:** `flows.contracts:read`.
+      tags: [nodes]
+      security:
+        - bearerAuth: ["flows.contracts:read"]
+      parameters:
+        - $ref: '../_shared/canonico.yaml#/components/parameters/PageNumber'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/Size'
+        - name: node
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/NodeIdValue' }
+        - name: kind
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/NodeKind' }
+        - name: state
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/ContractState' }
+      responses:
+        '200':
+          description: Página de versiones
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../_shared/canonico.yaml#/components/schemas/Collection'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/NodeContractVersion' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /nodes/{nodeId}/versions:
+    post:
+      operationId: createNodeContractVersion
+      summary: Proponer una nueva versión del contrato de un nodo
+      description: |
+        Crea la versión en estado `draft`. `onFailure` lo fija el tipo de nodo, no el cuerpo.
+
+        **Scope que exige el BFF:** `flows.contracts:write`.
+      tags: [nodes]
+      security:
+        - bearerAuth: ["flows.contracts:write"]
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NodeContractRequest' }
+      responses:
+        '201':
+          description: Versión creada en `draft`
+          headers:
+            Location: { $ref: '../_shared/canonico.yaml#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeContractVersion' }
+        '400': { $ref: '../_shared/canonico.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '415': { $ref: '../_shared/canonico.yaml#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /nodes/{nodeId}/versions/{version}:
+    get:
+      operationId: getNodeContractVersion
+      summary: Consultar una versión del contrato de un nodo
+      description: |
+        **Scope que exige el BFF:** `flows.contracts:read`.
+      tags: [nodes]
+      security:
+        - bearerAuth: ["flows.contracts:read"]
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '200':
+          description: La versión
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeContractVersion' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /nodes/{nodeId}/versions/{version}/decisions:
+    post:
+      operationId: createNodeContractDecision
+      summary: Aprobar, rechazar o retirar una versión del contrato de un nodo
+      description: |
+        `approved` o `rejected` sobre una versión `draft`; `retired` sobre una versión `approved` que
+        ningún flujo activo usa. Quien decide debe ser distinto de quien la propuso (cuatro ojos).
+
+        **Scope que exige el BFF:** `flows.contracts:approve`.
+      tags: [nodes]
+      security:
+        - bearerAuth: ["flows.contracts:approve"]
+      parameters:
+        - $ref: '#/components/parameters/NodeId'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecisionRequest' }
+      responses:
+        '201':
+          description: Decisión registrada; devuelve la versión con su nuevo estado
+          headers:
+            Location: { $ref: '../_shared/canonico.yaml#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NodeContractVersion' }
+        '400': { $ref: '../_shared/canonico.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '415': { $ref: '../_shared/canonico.yaml#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /flows:
+    get:
+      operationId: listFlowVersions
+      summary: Listar versiones de flujos
+      description: |
+        Ordenadas por flujo y luego por versión descendente.
+
+        **Scope que exige el BFF:** `flows.contracts:read`.
+      tags: [flows]
+      security:
+        - bearerAuth: ["flows.contracts:read"]
+      parameters:
+        - $ref: '../_shared/canonico.yaml#/components/parameters/PageNumber'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/Size'
+        - name: flow
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/FlowIdValue' }
+        - name: state
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/FlowState' }
+      responses:
+        '200':
+          description: Página de versiones
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '../_shared/canonico.yaml#/components/schemas/Collection'
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/FlowVersion' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /flows/{flowId}/versions:
+    post:
+      operationId: createFlowVersion
+      summary: Proponer una nueva versión de un flujo
+      description: |
+        Crea la versión en estado `draft` después de verificar las reglas de composición.
+
+        **Scope que exige el BFF:** `flows.contracts:write`.
+      tags: [flows]
+      security:
+        - bearerAuth: ["flows.contracts:write"]
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FlowRequest' }
+      responses:
+        '201':
+          description: Versión creada en `draft`
+          headers:
+            Location: { $ref: '../_shared/canonico.yaml#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersion' }
+        '400': { $ref: '../_shared/canonico.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '415': { $ref: '../_shared/canonico.yaml#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /flows/{flowId}/versions/{version}:
+    get:
+      operationId: getFlowVersion
+      summary: Consultar una versión de un flujo
+      description: |
+        **Scope que exige el BFF:** `flows.contracts:read`.
+      tags: [flows]
+      security:
+        - bearerAuth: ["flows.contracts:read"]
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '200':
+          description: La versión
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersion' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /flows/{flowId}/versions/{version}/decisions:
+    post:
+      operationId: createFlowDecision
+      summary: Aprobar o rechazar una versión en `draft` de un flujo
+      description: |
+        Aprobarla la deja `active` y deja `superseded` la versión activa anterior del mismo flujo.
+        Quien decide debe ser distinto de quien la propuso (cuatro ojos).
+
+        **Scope que exige el BFF:** `flows.contracts:approve`.
+      tags: [flows]
+      security:
+        - bearerAuth: ["flows.contracts:approve"]
+      parameters:
+        - $ref: '#/components/parameters/FlowId'
+        - $ref: '#/components/parameters/Version'
+        - $ref: '../_shared/canonico.yaml#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DecisionRequest' }
+      responses:
+        '201':
+          description: Decisión registrada; devuelve la versión con su nuevo estado
+          headers:
+            Location: { $ref: '../_shared/canonico.yaml#/components/headers/Location' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowVersion' }
+        '400': { $ref: '../_shared/canonico.yaml#/components/responses/BadRequest' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '409': { $ref: '../_shared/canonico.yaml#/components/responses/Conflict' }
+        '415': { $ref: '../_shared/canonico.yaml#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '../_shared/canonico.yaml#/components/responses/UnprocessableContent' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+  /runs/{jobId}:
+    get:
+      operationId: getFlowRun
+      summary: Consultar el manifiesto de ejecución de un trabajo de OCR
+      description: |
+        Versión del flujo fijada, versión de cada nodo, hashes y resultado por nodo. Solo el
+        dueño del trabajo de OCR lo ve; para cualquier otro responde 404.
+
+        **Scope que exige el BFF:** `flows.runs:read`.
+      tags: [runs]
+      security:
+        - bearerAuth: ["flows.runs:read"]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Identificador del trabajo de OCR (UUID).
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: El manifiesto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlowRun' }
+        '401': { $ref: '../_shared/canonico.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: '../_shared/canonico.yaml#/components/responses/Forbidden' }
+        '404': { $ref: '../_shared/canonico.yaml#/components/responses/NotFound' }
+        '500': { $ref: '../_shared/canonico.yaml#/components/responses/InternalError' }
+        '503': { $ref: '../_shared/canonico.yaml#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de Keycloak. Lo valida KrakenD; el BFF valida el scope; el servicio solo lee el `sub`.
+  parameters:
+    NodeId:
+      name: nodeId
+      in: path
+      required: true
+      description: Identificador del nodo; hay un linaje de contratos por identificador, de un solo tipo.
+      schema: { $ref: '#/components/schemas/NodeIdValue' }
+    FlowId:
+      name: flowId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/FlowIdValue' }
+    Version:
+      name: version
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/SemVer' }
+  schemas:
+    NodeKind:
+      type: string
+      enum: [pdfInspect, visionLayout, modeRouter, captureCheck, ocr, htr, aiAnalysis, imageFingerprint, pdfaValidate, antivirusScan]
+    NodeIdValue:
+      type: string
+      pattern: '^[a-z][a-zA-Z0-9]{1,39}$'
+      examples: [captureCheckOld]
+    Mode:
+      type: string
+      enum: [normalized, oldHandwriting]
+    ContractState:
+      type: string
+      enum: [draft, approved, rejected, retired]
+    FlowState:
+      type: string
+      enum: [draft, active, superseded, rejected]
+    FlowIdValue:
+      type: string
+      pattern: '^[a-z][a-zA-Z0-9]{1,39}$'
+      examples: [ocrStandard]
+    SemVer:
+      type: string
+      pattern: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+      examples: ['1.0.0']
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    Comment:
+      type: string
+      minLength: 1
+      maxLength: 500
+    ModelRef:
+      type: object
+      required: [name, weightsSha256, license]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        weightsSha256: { $ref: '#/components/schemas/Sha256' }
+        license:
+          type: string
+          description: Identificador SPDX, por ejemplo `AGPL-3.0-only`.
+    Determinism:
+      type: object
+      required: [seed, device, deterministic]
+      properties:
+        seed: { type: integer, minimum: 0, maximum: 2147483647 }
+        device: { type: string, enum: [cpu, cuda] }
+        deterministic: { type: boolean, const: true }
+        rasterDpi: { type: [integer, 'null'], minimum: 72, maximum: 300 }
+    NodeContractRequest:
+      type: object
+      required: [kind, version, params, determinism, timeoutSeconds, comment]
+      properties:
+        kind: { $ref: '#/components/schemas/NodeKind' }
+        version: { $ref: '#/components/schemas/SemVer' }
+        params:
+          type: object
+          description: Parámetros del tipo de nodo, con los límites de `model.md` del diseño.
+          additionalProperties: true
+        model: { $ref: '#/components/schemas/ModelRef' }
+        determinism: { $ref: '#/components/schemas/Determinism' }
+        timeoutSeconds: { type: integer, minimum: 1 }
+        comment: { $ref: '#/components/schemas/Comment' }
+    Decision:
+      type: object
+      required: [decision, decidedBy, decidedAt, comment]
+      properties:
+        decision: { type: string, enum: [approved, rejected, retired] }
+        decidedBy: { type: string }
+        decidedAt: { type: string, format: date-time }
+        comment: { $ref: '#/components/schemas/Comment' }
+    DecisionRequest:
+      type: object
+      required: [decision, comment]
+      properties:
+        decision: { type: string, enum: [approved, rejected, retired] }
+        comment: { $ref: '#/components/schemas/Comment' }
+    NodeContractVersion:
+      type: object
+      required: [nodeId, kind, version, state, params, determinism, timeoutSeconds, onFailure, contentSha256, author, comment, createdAt]
+      properties:
+        nodeId: { $ref: '#/components/schemas/NodeIdValue' }
+        kind: { $ref: '#/components/schemas/NodeKind' }
+        version: { $ref: '#/components/schemas/SemVer' }
+        state: { $ref: '#/components/schemas/ContractState' }
+        params: { type: object, additionalProperties: true }
+        model:
+          oneOf:
+            - $ref: '#/components/schemas/ModelRef'
+            - type: 'null'
+        determinism: { $ref: '#/components/schemas/Determinism' }
+        timeoutSeconds: { type: integer, minimum: 1 }
+        onFailure: { type: string, enum: [reject, fail, flag] }
+        contentSha256: { $ref: '#/components/schemas/Sha256' }
+        author: { type: string }
+        comment: { $ref: '#/components/schemas/Comment' }
+        createdAt: { type: string, format: date-time }
+        decision:
+          oneOf:
+            - $ref: '#/components/schemas/Decision'
+            - type: 'null'
+        retirement:
+          oneOf:
+            - $ref: '#/components/schemas/Decision'
+            - type: 'null'
+    NodeRef:
+      type: object
+      required: [nodeId, version]
+      properties:
+        nodeId: { $ref: '#/components/schemas/NodeIdValue' }
+        version: { $ref: '#/components/schemas/SemVer' }
+    FlowRequest:
+      type: object
+      required: [version, head, branches, tail, comment]
+      properties:
+        version: { $ref: '#/components/schemas/SemVer' }
+        head: { $ref: '#/components/schemas/NodeRefList' }
+        branches: { $ref: '#/components/schemas/Branches' }
+        tail: { $ref: '#/components/schemas/NodeRefList' }
+        comment: { $ref: '#/components/schemas/Comment' }
+    NodeRefList:
+      type: array
+      minItems: 1
+      maxItems: 4
+      items: { $ref: '#/components/schemas/NodeRef' }
+    Branches:
+      type: object
+      required: [normalized, oldHandwriting]
+      properties:
+        normalized: { $ref: '#/components/schemas/NodeRefList' }
+        oldHandwriting: { $ref: '#/components/schemas/NodeRefList' }
+    FlowVersion:
+      type: object
+      required: [flowId, version, state, head, branches, tail, contentSha256, author, comment, createdAt]
+      properties:
+        flowId: { $ref: '#/components/schemas/FlowIdValue' }
+        version: { $ref: '#/components/schemas/SemVer' }
+        state: { $ref: '#/components/schemas/FlowState' }
+        head: { $ref: '#/components/schemas/NodeRefList' }
+        branches: { $ref: '#/components/schemas/Branches' }
+        tail: { $ref: '#/components/schemas/NodeRefList' }
+        contentSha256: { $ref: '#/components/schemas/Sha256' }
+        author: { type: string }
+        comment: { $ref: '#/components/schemas/Comment' }
+        createdAt: { type: string, format: date-time }
+        decision:
+          oneOf:
+            - $ref: '#/components/schemas/Decision'
+            - type: 'null'
+    RunStep:
+      type: object
+      required: [nodeId, kind, nodeVersion, nodeContentSha256, section, outcome]
+      properties:
+        nodeId: { $ref: '#/components/schemas/NodeIdValue' }
+        kind: { $ref: '#/components/schemas/NodeKind' }
+        section: { type: string, enum: [head, branch, tail] }
+        nodeVersion: { $ref: '#/components/schemas/SemVer' }
+        nodeContentSha256: { $ref: '#/components/schemas/Sha256' }
+        outcome: { type: string, enum: [passed, flagged, rejected, failed, skipped] }
+        inputSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        outputSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        resultSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        startedAt: { type: [string, 'null'], format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+    FlowRun:
+      type: object
+      required: [jobId, flowId, flowVersion, flowContentSha256, requestedMode, inputSha256, steps]
+      properties:
+        jobId: { type: string, format: uuid }
+        flowId: { $ref: '#/components/schemas/FlowIdValue' }
+        flowVersion: { $ref: '#/components/schemas/SemVer' }
+        flowContentSha256: { $ref: '#/components/schemas/Sha256' }
+        requestedMode: { type: string, enum: [auto, normalized, oldHandwriting] }
+        mode:
+          oneOf:
+            - $ref: '#/components/schemas/Mode'
+            - type: 'null'
+        modeDecidedBy:
+          type: [string, 'null']
+          enum: [caller, router, default, null]
+        oldHandwritingPageShare: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        inputSha256: { $ref: '#/components/schemas/Sha256' }
+        outputSha256:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/RunStep' }

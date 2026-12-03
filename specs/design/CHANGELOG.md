@@ -17,3 +17,19 @@ Reason: the approved contract (`openapi.yaml`) references the shared DGA paramet
 Changed: `specs/design/ocr/requirements.md` (REQ-OCR-009, REQ-OCR-010), `specs/design/ocr/errors.md` (OCR-422-001).
 
 Closed: 2026-12-03
+
+## Change 3 - 2026-12-03
+
+Reason: the owner asked for a flow of nodes with versioned contracts and a vision node (`specs/inputs/flows-design-conversation.md`). The OCR job will run as the flow `ocrStandard` (`specs/design/flows/`); the `/ocr/v1` contract keeps every operation and answer and only gains the optional `mode` field below (REQ-FLOW-018). Three follow-ups of the new domains are added to the `ocr` table because they share its production gate.
+
+Changed:
+- `specs/design/ocr/dependencies.md`: follow-ups (Ultralytics license, HTR and Mistral nodes, dataset retention) and decision 22.
+- `specs/design/ocr/openapi.yaml`: optional `mode` in `JobRequest` (additive).
+- `specs/design/ocr/requirements.md`: REQ-OCR-001 and REQ-OCR-010 (`mode`); REQ-OCR-011 to REQ-OCR-013, REQ-OCR-015 and REQ-OCR-018 read their values from the node contracts with the same defaults; new REQ-OCR-029 (pinned flow, 503 with no active flow) and REQ-OCR-030 (extraction before `completed`).
+- `specs/design/ocr/errors.md`: OCR-422-001 (`mode`), new OCR-503-003.
+- `specs/design/ocr/model.md`: `requested_mode`.
+- `specs/design/ocr/local-environment.md`: `APP_OCR_LANGUAGE` and `APP_OCR_PDFA_LEVEL` replaced by `APP_FLOWS_OCR_FLOW_ID`.
+
+A new code `OCR-503-003` is used instead of `OCR-503-002`, because `OCR-503-002` already means "the job registry is unavailable" and a code never changes meaning.
+
+Closed: 2026-12-03, when the owner approved `flows`, `vision` and `extraction`.

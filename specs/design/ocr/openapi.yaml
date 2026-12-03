@@ -157,6 +157,13 @@ components:
           description: |
             `true` cuando el documento tiene detalles finos o gráficos: la resolución mínima sube
             de 300 a 600 dpi, como pide el procedimiento.
+        mode:
+          type: string
+          enum: [auto, normalized, oldHandwriting]
+          default: auto
+          description: |
+            Modo del flujo. `auto` deja que el modelo de visión lo elija; `normalized` u
+            `oldHandwriting` lo fuerzan, si el contrato del enrutador lo permite. Ver el dominio `flows`.
     Job:
       type: object
       required: [jobId, state, fineDetail, inputHashSha256, createdAt]

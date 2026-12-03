@@ -35,7 +35,7 @@ Decisions 1 to 7 were proposed in the design conversation and accepted by the ow
 | `APP_OCR_RESULT_TTL_SECONDS` | 86400 (24 hours) |
 | `APP_OCR_IDEMPOTENCY_TTL_SECONDS` | 86400 (24 hours) |
 
-13. **Owner, 2026-12-03:** the output is PDF/A-2b (`APP_OCR_PDFA_LEVEL` = `2b`), validated with veraPDF (REQ-OCR-018).
+13. **Owner, 2026-12-03:** the output is PDF/A-2b (the `pdfaLevel` of the `ocr` node contract, `2b`; until change 3 it was `APP_OCR_PDFA_LEVEL`), validated with veraPDF (REQ-OCR-018).
 14. **Owner, 2026-12-03:** the resolution and color checks judge only the largest image of each page, which carries the scan; smaller images (logos, stamps) never reject a page (REQ-OCR-011, REQ-OCR-012).
 15. **Owner, 2026-12-03:** rows of the job registry are not deleted until the Tabla de Retención Documental sets a period for them (`data-sources.md`).
 16. **Owner, 2026-12-03:** the physical preparation (§7.1), the choice of scanner and the capture (§7.2 A and B), the staff and training (§6.2.1), the hardware (§6.2.2), the daily operation (§6.3), the quality control and FEA (§7.3) and the physical referral (§8 step 5) are out of scope.
@@ -44,6 +44,7 @@ Decisions 1 to 7 were proposed in the design conversation and accepted by the ow
 19. **Owner, 2026-12-03:** `fineDetail` is set per document by whoever captures it, and the calling system sends it.
 20. **Owner, 2026-12-03:** the spec cites the procedure as written. The difference between "DFL 1 de 2021" (§4, §6.1) and "de 2020" (footnote 1) is reported to the Unidad de Gestión Documental (follow-up below).
 21. **Owner, 2026-12-03:** the four items below that need other teams are follow-ups before production, not blockers of the build. The service is built and tested locally, and no real document is processed until they are closed.
+22. **Owner, 2026-12-03:** the OCR job runs as a flow of `flows`, with an optional `mode`; its capture thresholds, language and PDF/A level come from the node contracts with the same defaults, and a completed job stores its extraction (`specs/design/CHANGELOG.md`, change 3).
 
 ## Follow-ups outside the design
 | Follow-up | Owner | When | Related |
@@ -55,6 +56,9 @@ Decisions 1 to 7 were proposed in the design conversation and accepted by the ow
 | Report to the Unidad de Gestión Documental that the procedure cites DFL 1 of 2021 and of 2020. | Owner | When convenient | Decision 20 |
 | Set the retention of job rows when the Tabla de Retención Documental covers them. | Owner and Unidad de Gestión Documental | When the TRD is updated | Decision 15 |
 | Recalibrate the limits of decision 12 by measuring real scans (pages per document, size, OCR time per page). | Owner | Before production | Decision 12 |
+| Confirm the license of Ultralytics YOLO (AGPL-3.0), used by the `visionLayout` node, together with Ghostscript: commercial license or an Apache-licensed detector. | Owner and legal | Before production | `specs/design/vision/dependencies.md` |
+| An HTR node to transcribe old handwriting, and a node with a local Mistral model for text analysis, both advisory. | Owner | After the first vision model | `specs/design/vision/dependencies.md` |
+| Retention and custody of the labeled dataset of page images, which holds official documents. | Owner and Unidad de Gestión Documental | Before labeling real files | `specs/design/vision/security.md` |
 
 ## Open questions
 None.
