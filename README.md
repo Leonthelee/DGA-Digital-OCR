@@ -284,8 +284,9 @@ Cada cambio asistido queda registrado en `git log` con su línea `Co-Authored-By
 | **Claude Opus 5.5** *(Claude Code · líder)* | Anthropic | Specs de diseño de `ocr`, `flows`, `vision` y `extraction` a partir de la entrevista con el dueño; spec de implementación, código, stack de compose y CI de `ocr`; esta presentación. | `Claude Opus 5.5 <noreply@anthropic.com>` |
 | **Claude Haiku** *(ATLAS · solo lectura)* | Anthropic | Mapeo del código y del repositorio antes de planificar; verificación independiente (ARGOS). | vía la sesión líder |
 | **Claude Sonnet** *(VULCAN · implementación)* | Anthropic | Specs de implementación de la fase B. | vía la sesión líder |
+| **Gemini** *(Google Antigravity · AGY, auditor externo)* | Google DeepMind | Auditoría cruzada independiente de `v0.1.0` (`ocr`) y revisión preventiva de specs, trazabilidad SDD, Docker GPU y reglas mecánicas para las fases B y C (vía buzón MCP, sin edición directa). | revisión externa vía buzón MCP (sin commit directo) |
 
-> *Co-designed with AI coding assistants (Claude).* Ver [AUTHORS.md](AUTHORS.md).
+> *Co-designed with AI coding assistants (Claude, with external cross-audit by Google Antigravity).* Ver [AUTHORS.md](AUTHORS.md).
 
 ---
 
