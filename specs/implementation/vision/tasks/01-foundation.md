@@ -6,8 +6,8 @@ Rules to read first: `.claude/rules/dependencies.md`, `architecture.md`, `deploy
 
 ## Files
 - `pyproject.toml`:
-  - `dependencies`: `pypdfium2>=4.30`, `ultralytics>=8.3`, `numpy>=1.26`.
-  - `[project.optional-dependencies]`: `cpu = ["torch>=2.4", "torchvision>=0.19"]` and `gpu = ["torch>=2.4", "torchvision>=0.19"]`; `[tool.uv.sources]` torch and torchvision each with `[{ index = "pytorch-cpu", extra = "cpu" }, { index = "pytorch-cu126", extra = "gpu" }]`; `[[tool.uv.index]]` entries `pytorch-cpu` (`https://download.pytorch.org/whl/cpu`) and `pytorch-cu126` (`https://download.pytorch.org/whl/cu126`), both `explicit = true`; `[tool.uv] conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]`; `override-dependencies = ["opencv-python; sys_platform == 'never'", "opencv-python-headless>=4.8"]` so the image carries no GUI libraries.
+  - `dependencies`: `pypdfium2>=5.15`, `ultralytics>=8.4`, `numpy>=1.26` (the owner verified that ultralytics 8.4.226, torch 2.14.0, torchvision 0.29.2, pypdfium2 5.15.2, pymongo 4.20.2 and kraken 7.2 resolve together on Python 3.13).
+  - `[project.optional-dependencies]`: `cpu = ["torch>=2.14", "torchvision>=0.29"]` and `gpu = ["torch>=2.14", "torchvision>=0.29"]`; `[tool.uv.sources]` torch and torchvision each with `[{ index = "pytorch-cpu", extra = "cpu" }, { index = "pytorch-cu126", extra = "gpu" }]`; `[[tool.uv.index]]` entries `pytorch-cpu` (`https://download.pytorch.org/whl/cpu`) and `pytorch-cu126` (`https://download.pytorch.org/whl/cu126`), both `explicit = true`; `[tool.uv] conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]`; `override-dependencies = ["opencv-python; sys_platform == 'never'", "opencv-python-headless>=4.8"]` so the image carries no GUI libraries.
   - Markers: `vision_tools: needs ultralytics, torch and pypdfium2; runs inside the test image`, `gpu: needs an NVIDIA GPU; skipped elsewhere with a visible reason`.
   - Ruff `banned-api`: `"pandas".msg = "Only a transitive dependency of ultralytics; never imported (dependencies.md)."`.
   - import-linter, new contracts (each lists only modules that exist at this point):
@@ -26,13 +26,13 @@ Rules to read first: `.claude/rules/dependencies.md`, `architecture.md`, `deploy
   USER 10001
   ```
   `requirements-gpu.txt` is generated beside `requirements.txt` with `uv export --no-dev --no-hashes --extra gpu -o requirements-gpu.txt` (it pins the CUDA 12.6 torch and its `nvidia-*` dependencies; check that the file carries the `--extra-index-url https://download.pytorch.org/whl/cu126` line uv emits for the explicit index, and if it does not, add that flag to the `pip install` line). Both files are build inputs and are git-ignored like `requirements.txt`. Update the comment at the top of the Dockerfile with both export commands. The `.python-version` file (3.13) comes from `flows` task 1. The `test` target also copies `scripts/` and `training/` (needed by the weights script and the training-tool tests; later tasks rely on it).
-- `docker-compose.gpu.yml`: override of `app`: `build.target: gpu` and `deploy.resources.reservations.devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]`; a comment names the open question of the index. Not read by `check_rules.py`.
+- `docker-compose.gpu.yml`: override of `app`: `build.target: gpu` and `deploy.resources.reservations.devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]`; a comment says that `extraction` task 11 adds the Ollama replacement of `llm` to this same file. It is the design's way to run the GPU variant (`specs/design/vision/local-environment.md`: `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --wait`); a compose profile cannot change an existing service. Not read by `check_rules.py`.
 - `src/core/settings.py`: `vision_device_check: bool = False` (`APP_VISION_DEVICE_CHECK`); `.env.example` line.
 - `.gitignore`: `tests/fixtures/vision/models/*` except `.gitkeep`.
 - Empty package files: `src/domains/vision/__init__.py`, `src/domains/vision/services/__init__.py`, `src/domains/vision/nodes/__init__.py`, `src/repositories/vision/__init__.py`, `src/adapters/vision/__init__.py`, `src/adapters/vision/http/__init__.py`, `tests/fixtures/vision/__init__.py`, `tests/fixtures/vision/models/.gitkeep`.
 
 ## Behavior to verify while doing it
-`uv lock && uv sync --extra cpu` must resolve under Python 3.13 (the `.python-version` of `flows` task 1) and keep `requires-python = ">=3.12"` satisfiable; `docker build --target runtime .` must install the four libraries on `python:3.13-slim-bookworm`. If any library has no wheel for Python 3.13, stop and report (index, open question 3).
+`uv lock && uv sync --extra cpu` must resolve under Python 3.13 (the `.python-version` of `flows` task 1) and keep `requires-python = ">=3.12"` satisfiable; `docker build --target runtime .` must install the four libraries on `python:3.13-slim-bookworm` (the owner verified that they resolve there; this only confirms it in the image). If the CUDA 12.6 wheels of the pinned torch are not published, move `pytorch-cu126` to the nearest published CUDA 12 index and say so in the PR description.
 
 ## Tests
 `tests/unit/test_vision_settings.py`: `vision_device_check` defaults to `False`, `APP_VISION_DEVICE_CHECK=true` turns it on. The import contracts are verified by the acceptance command (`lint-imports`).
