@@ -2,13 +2,13 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
 from src.domains.flows.models import (
     ContractState,
     Decision,
-    DecisionKind,
     FlowFilter,
     FlowRun,
     FlowState,
@@ -24,6 +24,13 @@ from src.domains.flows.models import (
     RunContext,
     RunStep,
 )
+
+
+class TargetKind(StrEnum):
+    """What a decision is about."""
+
+    NODE = "node"
+    FLOW = "flow"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,8 +63,16 @@ class ContractRegistry(Protocol):
         ...
 
     async def decide_node_version(
-        self, node_id: str, version: str, decision: Decision, new_state: ContractState
-    ) -> None: ...
+        self,
+        node_id: str,
+        version: str,
+        decision: Decision,
+        new_state: ContractState,
+        idempotency_key: str,
+        request_sha256: str,
+    ) -> None:
+        """Records the decision (its key and request hash make a replay answer the stored version)."""
+        ...
 
     async def find_node_replay(self, author: str, idempotency_key: str) -> Replay | None: ...
 
@@ -73,15 +88,24 @@ class ContractRegistry(Protocol):
 
     async def find_flow_replay(self, author: str, idempotency_key: str) -> Replay | None: ...
 
-    async def decide_flow_version(
-        self, flow_id: str, version: str, decision: Decision, new_state: FlowState, supersede: str | None
+    async def decide_flow_version(  # noqa: PLR0913  # the decision, its target and its idempotency facts
+        self,
+        flow_id: str,
+        version: str,
+        decision: Decision,
+        new_state: FlowState,
+        supersede: str | None,
+        idempotency_key: str,
+        request_sha256: str,
     ) -> None:
         """Also marks the version `supersede` (the previously active one) superseded, in the same transaction."""
         ...
 
     async def find_decision_replay(
-        self, kind: DecisionKind, target: str, decider: str, idempotency_key: str
-    ) -> Replay | None: ...
+        self, target_kind: TargetKind, target: tuple[str, str], decider: str, idempotency_key: str
+    ) -> Replay | None:
+        """A decision already taken with this key; `target` is (node or flow id, version)."""
+        ...
 
     async def active_flows_referencing(self, node_id: str, version: str) -> bool: ...
 
