@@ -1,0 +1,24 @@
+# Work of phase C that is specified and approved but not implemented yet (scripts/in_progress.py).
+# A problem that names an entry is reported as pending, not as a failure; an entry that is already done fails as
+# stale. The pull request that finishes a piece of work removes its entry. Owner decision, 2026-12-03.
+
+# Specified, not coded: every missing test, error code test, src/domains folder and DOMAINS entry of these domains.
+domains:
+  - flows
+  - vision
+  - extraction
+
+# Requirements of implemented domains whose tests arrive with a later task.
+requirements:
+  - REQ-FLOW-011  # ocr task 10 (cross-domain reference of ocr)
+  - REQ-OCR-029   # ocr task 10 (flow pinned at job creation)
+  - REQ-OCR-030   # ocr task 9 (extraction stored before completed)
+  - REQ-EXT-009   # ocr task 9 and extraction task 11 (cross-domain reference of ocr)
+
+# Error codes of implemented domains that are emitted by a later task.
+error_codes:
+  - OCR-503-003  # ocr task 10
+
+# Services of local-environment.md added to docker-compose.yml by a later task.
+compose_services:
+  - mongo  # extraction task 11
