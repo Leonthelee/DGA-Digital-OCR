@@ -11,7 +11,6 @@ domains:
 requirements:
   - REQ-FLOW-014  # flows task 11 (compose, e2e)
   - REQ-FLOW-018  # flows task 11 (golden set)
-  - REQ-FLOW-023  # flows task 10 (n8n orchestration)
   - REQ-OCR-029   # ocr task 10 (flow pinned at job creation)
   - REQ-OCR-030   # ocr task 9 (extraction stored before completed)
   - REQ-EXT-009   # ocr task 9 and extraction task 11 (cross-domain reference of ocr)

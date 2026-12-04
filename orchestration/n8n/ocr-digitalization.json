@@ -1,0 +1,405 @@
+{
+  "name": "DGA Digital OCR - Document Digitalization Flow",
+  "nodes": [
+    {
+      "id": "10000001-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [120, 300],
+      "parameters": {}
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000002",
+      "name": "Prepare Idempotency Key",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [340, 300],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-idem-key",
+              "name": "idempotencyKey",
+              "value": "={{ crypto.randomUUID() }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000003",
+      "name": "POST Create OCR Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [580, 300],
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "dga-api"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.DGA_API_BASE_URL }}/ocr/v1/jobs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.idempotencyKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formData",
+              "name": "hashSha256",
+              "value": "={{ $json.hashSha256 }}"
+            },
+            {
+              "parameterType": "formData",
+              "name": "fineDetail",
+              "value": "={{ $json.fineDetail ?? false }}"
+            },
+            {
+              "parameterType": "formData",
+              "name": "mode",
+              "value": "={{ $json.mode ?? 'auto' }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000004",
+      "name": "Wait Before Poll",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [820, 300],
+      "parameters": {
+        "amount": 2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000005",
+      "name": "GET Poll OCR Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1060, 300],
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "dga-api"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.DGA_API_BASE_URL }}/ocr/v1/jobs/{{ $json.jobId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000006",
+      "name": "Is Job Terminal?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1300, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "id": "cond-completed",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-rejected",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "rejected",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-failed",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "failed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000007",
+      "name": "GET Flow Run Manifest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 220],
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "dga-api"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.DGA_API_BASE_URL }}/flows/v1/runs/{{ $json.jobId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000008",
+      "name": "Is Job Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1780, 220],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond-is-completed",
+              "leftValue": "={{ $('GET Poll OCR Job').item.json.state }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000009",
+      "name": "GET OCR PDF/A Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2040, 120],
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "dga-api"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.DGA_API_BASE_URL }}/ocr/v1/jobs/{{ $('GET Poll OCR Job').item.json.jobId }}/results",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000010",
+      "name": "GET Extraction Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2040, 280],
+      "credentials": {
+        "httpBearerAuth": {
+          "name": "dga-api"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.DGA_API_BASE_URL }}/extraction/v1/jobs/{{ $('GET Poll OCR Job').item.json.jobId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000011",
+      "name": "Report Rejection or Failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2040, 440],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "out-job-id",
+              "name": "jobId",
+              "value": "={{ $('GET Poll OCR Job').item.json.jobId }}",
+              "type": "string"
+            },
+            {
+              "id": "out-state",
+              "name": "state",
+              "value": "={{ $('GET Poll OCR Job').item.json.state }}",
+              "type": "string"
+            },
+            {
+              "id": "out-reasons",
+              "name": "reasons",
+              "value": "={{ $('GET Poll OCR Job').item.json.reasons }}",
+              "type": "array"
+            },
+            {
+              "id": "out-manifest",
+              "name": "manifest",
+              "value": "={{ $json }}",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "POST Create OCR Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Create OCR Job": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Poll": {
+      "main": [
+        [
+          {
+            "node": "GET Poll OCR Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Poll OCR Job": {
+      "main": [
+        [
+          {
+            "node": "Is Job Terminal?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Job Terminal?": {
+      "main": [
+        [
+          {
+            "node": "GET Flow Run Manifest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Flow Run Manifest": {
+      "main": [
+        [
+          {
+            "node": "Is Job Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Job Completed?": {
+      "main": [
+        [
+          {
+            "node": "GET OCR PDF/A Result",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "GET Extraction Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Rejection or Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
