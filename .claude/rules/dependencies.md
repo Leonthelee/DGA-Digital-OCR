@@ -26,6 +26,11 @@ paths:
 | `pikepdf` | Reads and checks PDFs (structure, signatures, image streams) | `repositories/` |
 | `ocrmypdf` | Page analysis (`ocrmypdf.pdfinfo`); the OCR itself runs as its program | `repositories/` |
 | `pillow` | Images of the test PDFs; a dependency of pikepdf and OCRmyPDF | `repositories/`, `tests/` |
+| `pypdfium2` | Renders pages and extracts text | `repositories/`, `training/` |
+| `ultralytics` | YOLO detector, AGPL-3.0 (license follow-up in `specs/design/vision/dependencies.md`); brings `pandas` transitively, never imported (ruff bans it) | `repositories/`, `training/` |
+| `torch`, `torchvision` | Inference and training backend; CPU build by default (`cpu` extra), CUDA 12.6 with the `gpu` extra | `repositories/`, `training/` |
+| `numpy` | Page arrays | `repositories/`, `training/` |
+| `opencv-python-headless` | Image backend of ultralytics without GUI libraries (replaces `opencv-python`; the code never imports `cv2`) | `repositories/`, `training/` |
 | `structlog` | Logging | `core/logging.py`, usable in any layer |
 | `opentelemetry-*`, `sentry-sdk` | Traces, errors | `infrastructure/`, `main.py` |
 | `prometheus-client` | Metrics, `/metrics` endpoint | `infrastructure/http/metrics.py` |
