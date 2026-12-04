@@ -19,3 +19,6 @@ informe-calidad/
 informes-pdf/
 .sonar/
 .coverage
+
+# Playwright MCP screenshots and traces (local only)
+.playwright-mcp/
