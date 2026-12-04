@@ -10,7 +10,7 @@ External programs and libraries:
 - **Ultralytics YOLO** (AGPL-3.0) for detection, with PyTorch and CUDA on the GPU image. Imported only in `src/repositories/vision/` and in `training/`.
 - **pypdfium2** (Apache-2.0 / BSD-3-Clause) to render pages, in the service and in the export tool.
 - **Label Studio** (Apache-2.0), run locally by people to label pages; not part of the service image.
-- **NVIDIA Container Toolkit** on the host, for the `gpu` profile of compose.
+- **NVIDIA Container Toolkit** on the host, for the GPU override file `docker-compose.gpu.yml`.
 
 ## Decisions
 1. **Owner, 2026-12-03:** the detector covers old freehand writing (1925 on), stamps, seals and signatures, handwritten versus typewritten text, damage, and tables and plans (flows-design-conversation.md §2).
@@ -28,6 +28,8 @@ External programs and libraries:
 13. **Owner, 2026-12-03:** the labeled dataset lives on an encrypted disk (BitLocker) of the owner's machine, outside the repository and outside any image; only its manifest of hashes is committed (§13).
 14. **Owner, 2026-12-03:** the first `visionLayout` contract uses the defaults of `flows/model.md` and is revised after the first evaluation (§14).
 15. **Owner, 2026-12-03:** the dataset is split 70 / 15 / 15 by file number (§14).
+16. **Owner, 2026-12-03:** the CUDA image runs with the override file `docker-compose.gpu.yml`, not a compose profile (§18).
+17. **Owner, 2026-12-03:** if CI cannot reproduce the committed SHA-256 of the test weights, the synthetic weights file itself is committed (§18).
 
 ## Follow-ups outside the design
 | Follow-up | Owner | When | Related |

@@ -35,6 +35,7 @@ Files under `src/domains/extraction/services/`, one class with one `execute` eac
 | same file | the log of the call holds no fixture text (capture structlog) | REQ-EXT-017 |
 | `test_get_extraction.py` | found; unknown, `"not-a-uuid"` → the same `ExtractionNotFoundError`; the read is logged with `sub` and `job_id` and no text; another identity (not the owner) can read | REQ-EXT-010, REQ-EXT-011, REQ-EXT-017 |
 | `test_create_extraction_validation.py` | `validated` by another identity → record `validated`, `validated_by`, `validated_at`, `validated_sha256` set, machine output and `content_sha256` equal to before; a line correction changes `validated_sha256` | REQ-EXT-012 |
+| same file | a proposal correction for a field the machine did not propose (for example `region`) → 201 `validated`; the stored `validation.proposal_corrections` holds it as given by the person; the machine `proposals` and `content_sha256` are unchanged; `validated_sha256` equals the hash of the corrected record in which that field has `evidence: []` and `origin: "person"` | REQ-EXT-012 |
 | same file | `rejected` without comment → 422-001; with comment → `rejected` | REQ-EXT-012, REQ-EXT-014 |
 | same file | the job's owner → 409-002; second validation → 409-001 (the fake's conditional update); concurrent loser → 409-001 | REQ-EXT-013 |
 | same file | a correction of a field that is not a `ProposalField`, or of line `(9, 0)` that does not exist → 422-002 with pointers | REQ-EXT-014 |

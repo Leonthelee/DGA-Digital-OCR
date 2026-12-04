@@ -102,7 +102,7 @@ The lower bounds of `captureCheck` come from the procedure (300 dpi for text, 60
 3. `htr` is optional and allowed only in `oldHandwriting`, right after `ocr`.
 4. `aiAnalysis` is optional in either branch and, when present, is the last node of the branch.
 5. `tail` is `imageFingerprint`, `pdfaValidate`, `antivirusScan`, in that order.
-6. A node id appears at most once in a flow; the two branches may use different node ids of the same kind (for example `captureCheck` and `captureCheckOld`).
+6. A node id appears at most once in each path that can run (`head`, one branch, `tail`), and always with the same version in the whole flow. The two branches are alternatives, so they may share a node (the bootstrap flow uses `captureCheck` and `ocr` in both) or use different node ids of the same kind (for example `captureCheck` and `captureCheckOld`).
 7. Every referenced node version exists and is not `retired`; to approve the flow, every one is `approved`.
 
 ## Choosing the mode (`modeRouter`)

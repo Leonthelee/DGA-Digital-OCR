@@ -45,7 +45,19 @@ def _resolve(doc: dict[str, Any], base_uri: str | None = None) -> dict[str, Any]
     return jsonref.replace_refs(doc, base_uri=base_uri or "", loader=_load_yaml_uri)
 
 
+def _merge_all_of(branches: list[Any]) -> dict[str, Any]:
+    """`allOf` is the union of its parts: a collection is `Collection` plus the schema of its `items`."""
+    merged: dict[str, Any] = {"properties": {}, "required": []}
+    for branch in (_unwrap(b) for b in branches):
+        if isinstance(branch, dict):
+            merged["properties"].update(branch.get("properties", {}))
+            merged["required"] = sorted({*merged["required"], *branch.get("required", [])})
+    return merged
+
+
 def _unwrap(schema: Any) -> Any:
+    if isinstance(schema, dict) and len(schema.get("allOf", [])) > 1:
+        return _merge_all_of(schema["allOf"])
     for key in ("allOf", "anyOf", "oneOf"):
         if isinstance(schema, dict) and key in schema:
             branches = [b for b in schema[key] if not (isinstance(b, dict) and b.get("type") == "null")]

@@ -104,6 +104,26 @@ async def test_timeout():
 
 
 @pytest.mark.req("REQ-OCR-008")
+async def test_every_connection_is_closed_and_awaited(monkeypatch):
+    awaited: list[asyncio.StreamWriter] = []
+    original = asyncio.StreamWriter.wait_closed
+
+    async def spy(self: asyncio.StreamWriter) -> None:
+        awaited.append(self)
+        await original(self)
+
+    monkeypatch.setattr(asyncio.StreamWriter, "wait_closed", spy)
+    async with fake_clamd(replying(b"stream: OK\0", [])) as port:
+        await _client(port, 2).scan(blocks(b"x"))
+        await _client(port, 2).scan(blocks(b"y"))
+    async with fake_clamd(replying(b"PONG\0")) as port:
+        await _client(port, 2).ping()
+
+    assert len(awaited) == 3  # two scans and one ping; the fake server's handlers never wait for their writers
+    assert all(writer.is_closing() for writer in awaited)
+
+
+@pytest.mark.req("REQ-OCR-008")
 async def test_ping():
     async with fake_clamd(replying(b"PONG\0")) as port:
         await _client(port, 2).ping()

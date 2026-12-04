@@ -51,7 +51,7 @@
 | `validated_by` | text | `sub` of the person; never the `owner`. |
 | `validated_at` | UTC timestamp | |
 | `comment` | text, 1 to 500 characters | Required when `rejected`. |
-| `proposal_corrections` | list of `field` and `value` (or null to drop the proposal) | Applied on top of the machine proposals. |
+| `proposal_corrections` | list of `field` and `value` (or null to drop the proposal) | Applied on top of the machine proposals. A field with no machine proposal is added as given by the person, with no evidence (`dependencies.md`, decision 18). |
 | `line_corrections` | list of `page`, `index`, `text` | Corrected HTR lines. |
 | `validated_sha256` | 64 lowercase hex | SHA-256 of the canonical JSON of the record after corrections. |
 

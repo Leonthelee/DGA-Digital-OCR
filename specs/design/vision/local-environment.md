@@ -1,16 +1,16 @@
 # Local environment: vision
 
-The same `docker compose` stack as `ocr` and `flows`, with test weights in the model store. A `gpu` profile runs the `app` image built with CUDA on the owner's NVIDIA GPU; without it, tests use contracts with device `cpu`.
+The same `docker compose` stack as `ocr` and `flows`, with test weights in the model store. The override file `docker-compose.gpu.yml` builds the `app` image with CUDA and reserves the owner's NVIDIA GPU; without it, tests use contracts with device `cpu`.
 
 ## Services
 | Service | Image | Role | Covers | Ports | Depends on | Healthcheck |
 |---|---|---|---|---|---|---|
-| `app` | `build` | The service under test, with pypdfium2, PyTorch and Ultralytics inside; the `gpu` profile builds the CUDA variant | the API itself | `8006:80` | `postgres`, `clamav` | `GET /vision/v1/healthz/liveness` |
+| `app` | `build` | The service under test, with pypdfium2, PyTorch and Ultralytics inside; `docker-compose.gpu.yml` builds the CUDA variant | the API itself | `8006:80` | `postgres`, `clamav` | `GET /vision/v1/healthz/liveness` |
 | `postgres` | `postgres:16.4` | Database of the annotations | Annotations | `5433:5432` | none | `pg_isready -U ocr` |
 | `clamav` | `clamav/clamav:1.4` | Antivirus of the OCR flow | the `antivirusScan` node | `3311:3310` | none | `clamdcheck.sh` |
 
 ## Not emulated
-None. The GPU is optional: CI runs the `cpu` contracts; the `cuda` tests (REQ-VIS-006, REQ-VIS-009) run only with the `gpu` profile on the owner's machine and are skipped elsewhere with a visible reason.
+None. The GPU is optional: CI runs the `cpu` contracts; the `cuda` tests (REQ-VIS-006, REQ-VIS-009) run only with `docker-compose.gpu.yml` on the owner's machine and are skipped elsewhere with a visible reason.
 
 ## Environment
 | Variable | Value | Notes |
@@ -30,7 +30,7 @@ Unsigned test tokens with `sub`, as in `ocr`: `owner`, `stranger`, `author`, `ap
 ## How to run
 ```bash
 docker compose up -d --wait
-# with the GPU: docker compose --profile gpu up -d --wait
+# with the GPU: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --wait
 docker compose down -v
 ```
 

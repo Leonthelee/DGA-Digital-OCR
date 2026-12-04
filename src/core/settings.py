@@ -118,6 +118,12 @@ class Settings(BaseSettings):
     verapdf_command: str = "verapdf"
     verapdf_timeout_seconds: float = Field(default=300, gt=0)
 
+    # Flows: the flow pinned to new OCR jobs, the read-only store of weights and prompts, and the time the engine
+    # waits beyond a node's own `timeoutSeconds` before it cuts the node (specs/implementation/flows/index.md).
+    flows_ocr_flow_id: str = Field(default="ocrStandard", pattern=r"^[a-z][a-zA-Z0-9]{1,39}$")
+    model_dir: str = "/models"
+    flows_node_grace_seconds: float = Field(default=5.0, gt=0)
+
     # Network and observability.
     cors_origins: str = ""  # comma separated list of allowed origins
     cors_origin_regex: str = ""

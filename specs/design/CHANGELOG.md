@@ -33,3 +33,24 @@ Changed:
 A new code `OCR-503-003` is used instead of `OCR-503-002`, because `OCR-503-002` already means "the job registry is unavailable" and a code never changes meaning.
 
 Closed: 2026-12-03, when the owner approved `flows`, `vision` and `extraction`.
+
+## Change 4 - 2026-12-03
+
+Reason: answers of the owner to the open questions of the implementation specs of phase B (`specs/inputs/flows-design-conversation.md` §18).
+
+Changed:
+- `specs/design/extraction/local-environment.md`: new `llm` stub service (`app` depends on it), `APP_LLM_URL` `http://llm:11434`, GPU override file instead of a profile.
+- `specs/design/vision/local-environment.md`, `README.md`, `dependencies.md`: GPU override file `docker-compose.gpu.yml` instead of a compose profile, which cannot change the image or reserve the GPU of an existing service.
+- `specs/design/extraction/requirements.md`: REQ-EXT-006 defines "word for word" (Unicode NFC and whitespace normalized) and keeps the other proposals; REQ-EXT-007 checks the digest Ollama reports; REQ-EXT-012 allows a field added by the person.
+- `specs/design/extraction/model.md`, `dependencies.md` (decisions 12 to 18), `specs/design/vision/dependencies.md` (decisions 16 and 17), coverage ledgers.
+
+Closed: 2026-12-03
+
+## Change 5 - 2026-12-03
+
+Reason: REQ-FLOW-013 makes both branches of the bootstrap flow `captureCheck` then `ocr`, while rule 6 of the flow composition rules allowed a node id only once in the whole flow, so the bootstrap flow broke its own rule. The owner chose to read rule 6 per path that can run.
+
+Changed:
+- `specs/design/flows/model.md`, flow composition rule 6: a node id appears at most once in each path that can run (`head`, one branch, `tail`) and always with the same version; the branches may share a node.
+
+Closed: 2026-12-03

@@ -88,6 +88,29 @@ async def test_fingerprints_change_when_an_image_changes(inspector, tmp_path) ->
     assert one == same != other
 
 
+def _masked_image(path: Path, mask_bytes: bytes) -> Path:
+    """One page drawing a 2x2 gray image whose soft mask is `mask_bytes`, in a separate stream."""
+    pdf = pikepdf.new()
+    gray = {"/Type": pikepdf.Name.XObject, "/Subtype": pikepdf.Name.Image, "/Width": 2, "/Height": 2}
+    gray |= {"/ColorSpace": pikepdf.Name.DeviceGray, "/BitsPerComponent": 8}
+    mask = pikepdf.Stream(pdf, mask_bytes, pikepdf.Dictionary(gray))
+    image = pikepdf.Stream(pdf, b"\x10\x20\x30\x40", pikepdf.Dictionary(gray | {"/SMask": pdf.make_indirect(mask)}))
+    pdf.add_blank_page(page_size=(72, 72))
+    pdf.pages[0].Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=pdf.make_indirect(image)))
+    pdf.pages[0].Contents = pdf.make_stream(b"q 72 0 0 72 0 0 cm /Im0 Do Q")
+    pdf.save(path)
+    return path
+
+
+@pytest.mark.req("REQ-OCR-016")
+async def test_fingerprints_change_when_only_the_soft_mask_of_an_image_changes(inspector, tmp_path) -> None:
+    one = await inspector.image_fingerprints(_masked_image(tmp_path / "a.pdf", b"\xff\xff\xff\xff"))
+    same = await inspector.image_fingerprints(_masked_image(tmp_path / "b.pdf", b"\xff\xff\xff\xff"))
+    other = await inspector.image_fingerprints(_masked_image(tmp_path / "c.pdf", b"\x00\xff\xff\xff"))
+    assert one == same != other
+    assert sum(one[0].values()) == 2  # the image and its mask
+
+
 # ---- OCR engine and veraPDF: only inside the test image -------------------------------------------------------------
 def _text_of(path: Path) -> str:
     result = subprocess.run(  # noqa: S603  # Ghostscript with fixed arguments, inside the test image
