@@ -3,16 +3,55 @@
 import json
 import re
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-N8N_DIR = Path(__file__).resolve().parents[3] / "orchestration" / "n8n"
+ROOT = Path(__file__).resolve().parents[3]
+N8N_DIR = ROOT / "orchestration" / "n8n"
+DESIGN_DIR = ROOT / "specs" / "design"
+CONTRACT_DOMAINS = ("ocr", "flows", "vision", "extraction")
 URL_PREFIX = "={{ $env.DGA_API_BASE_URL }}"
-ALLOWED_API_PREFIXES = ("/ocr/v1/", "/flows/v1/", "/vision/v1/", "/extraction/v1/")
-FORBIDDEN_NODE_TOKENS = ("postgres", "mongodb", "mysql", "microsoftsql", "redis", "executecommand")
+CREDENTIAL_TYPE = "httpBearerAuth"
+CREDENTIAL_NAME = "dga-api"
+HTTP_NODE = "n8n-nodes-base.httprequest"
+# An allowlist, not a denylist: a Code, Function, SSH or database node could reach the service's data
+# without going through a public operation, and a new risky node type must fail until someone reviews it.
+ALLOWED_NODE_TYPES = frozenset(
+    {
+        "n8n-nodes-base.manualtrigger",
+        "n8n-nodes-base.scheduletrigger",
+        "n8n-nodes-base.set",
+        "n8n-nodes-base.if",
+        "n8n-nodes-base.switch",
+        "n8n-nodes-base.wait",
+        "n8n-nodes-base.merge",
+        "n8n-nodes-base.noop",
+        "n8n-nodes-base.stickynote",
+        HTTP_NODE,
+    }
+)
+HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
+EXPRESSION_RE = re.compile(r"\{\{.*?\}\}")
+TEMPLATE_RE = re.compile(r"\{[^/{}]+\}")
 JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+
+@cache
+def _contract_operations() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    """(METHOD, full-path regex) of every operation in the four public contracts."""
+    operations: list[tuple[str, re.Pattern[str]]] = []
+    for domain in CONTRACT_DOMAINS:
+        contract = yaml.safe_load((DESIGN_DIR / domain / "openapi.yaml").read_text(encoding="utf-8"))
+        base = contract["servers"][0]["url"].rstrip("/")
+        for path, item in contract["paths"].items():
+            literal_parts = TEMPLATE_RE.split(base + path)
+            pattern = re.compile("^" + "[^/]+".join(re.escape(part) for part in literal_parts) + "$")
+            operations.extend((method.upper(), pattern) for method in item if method in HTTP_METHODS)
+    return tuple(operations)
 
 
 def _iter_strings_and_keys(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
@@ -29,25 +68,35 @@ def _iter_strings_and_keys(value: Any, path: str = "") -> Iterator[tuple[str, st
         yield path, value
 
 
+def _check_http_node(name: str, node: dict[str, Any]) -> list[str]:
+    params = node.get("parameters") if isinstance(node.get("parameters"), dict) else {}
+    problems: list[str] = []
+    credentials = node.get("credentials") or {}
+    credential = credentials.get(CREDENTIAL_TYPE) if isinstance(credentials, dict) else None
+    if not isinstance(credential, dict) or credential.get("name") != CREDENTIAL_NAME:
+        problems.append(f"node {name!r} must authenticate with the {CREDENTIAL_TYPE} credential {CREDENTIAL_NAME!r}")
+    raw_url = params.get("url")
+    if not isinstance(raw_url, str) or not raw_url.strip().startswith(URL_PREFIX):
+        problems.append(f"node {name!r} url {raw_url!r} must start with {URL_PREFIX!r}")
+        return problems
+    # n8n expressions inside the path stand for one path segment (an id taken from a previous node).
+    api_path = EXPRESSION_RE.sub("x", raw_url.strip().removeprefix(URL_PREFIX))
+    method = str(params.get("method", "GET")).upper()
+    if not any(op_method == method and pattern.match(api_path) for op_method, pattern in _contract_operations()):
+        problems.append(f"node {name!r} calls {method} {api_path!r}, which is not an operation of the contracts")
+    return problems
+
+
 def _check_node(node: Any) -> list[str]:
     if not isinstance(node, dict):
         return ["node entry must be an object"]
-    problems: list[str] = []
     name = str(node.get("name", "<unnamed>"))
     node_type = str(node.get("type", "")).lower()
-    for token in FORBIDDEN_NODE_TOKENS:
-        if token in node_type:
-            problems.append(f"node {name!r} uses forbidden type {node.get('type')!r}")
-    params = node.get("parameters")
-    if isinstance(params, dict) and isinstance(params.get("url"), str):
-        raw_url = params["url"].strip()
-        if not raw_url.startswith(URL_PREFIX):
-            problems.append(f"node {name!r} url {raw_url!r} must start with {URL_PREFIX!r}")
-        else:
-            api_path = raw_url.removeprefix(URL_PREFIX)
-            if not api_path.startswith(ALLOWED_API_PREFIXES):
-                problems.append(f"node {name!r} calls non-contract path {api_path!r}")
-    return problems
+    if node_type not in ALLOWED_NODE_TYPES:
+        return [f"node {name!r} uses forbidden type {node.get('type')!r}"]
+    if node_type == HTTP_NODE:
+        return _check_http_node(name, node)
+    return []
 
 
 def _check_secrets_and_pindata(workflow: dict[str, Any]) -> list[str]:
@@ -63,7 +112,7 @@ def _check_secrets_and_pindata(workflow: dict[str, Any]) -> list[str]:
 
 
 def check_workflow(workflow: dict[str, Any]) -> list[str]:
-    """Validate that an exported n8n workflow calls only public APIs and holds no secrets or pinData."""
+    """Validate that an exported n8n workflow calls only contract operations and holds no secrets or pinData."""
     problems: list[str] = []
     nodes = workflow.get("nodes")
     connections = workflow.get("connections")
@@ -76,6 +125,14 @@ def check_workflow(workflow: dict[str, Any]) -> list[str]:
         problems.append("workflow must define a 'connections' object")
     problems.extend(_check_secrets_and_pindata(workflow))
     return problems
+
+
+def _http_node(name: str, url: str, method: str = "GET", credential: str | None = CREDENTIAL_NAME) -> dict[str, Any]:
+    params = {"method": method, "url": url}
+    node: dict[str, Any] = {"name": name, "type": "n8n-nodes-base.httpRequest", "parameters": params}
+    if credential is not None:
+        node["credentials"] = {CREDENTIAL_TYPE: {"name": credential}}
+    return node
 
 
 @pytest.mark.req("REQ-FLOW-023")
@@ -93,16 +150,8 @@ def test_n8n_workflow_checker_rejects_foreign_urls_db_nodes_and_secrets() -> Non
     bad_workflow = {
         "pinData": {"Manual Trigger": []},
         "nodes": [
-            {
-                "name": "Bad HTTP",
-                "type": "n8n-nodes-base.httpRequest",
-                "parameters": {"url": "http://db:5432/x"},
-            },
-            {
-                "name": "Direct Postgres",
-                "type": "n8n-nodes-base.postgres",
-                "parameters": {"query": "SELECT 1"},
-            },
+            _http_node("Bad HTTP", "http://db:5432/x"),
+            {"name": "Direct Postgres", "type": "n8n-nodes-base.postgres", "parameters": {"query": "SELECT 1"}},
             {
                 "name": "Leaked Token",
                 "type": "n8n-nodes-base.set",
@@ -116,3 +165,48 @@ def test_n8n_workflow_checker_rejects_foreign_urls_db_nodes_and_secrets() -> Non
     assert any("postgres" in p.lower() for p in problems)
     assert any("pinData" in p for p in problems)
     assert any("Bearer" in p for p in problems)
+
+
+@pytest.mark.req("REQ-FLOW-023")
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/ocr/v1/admin/jobs"),  # under a public prefix, but not in the contract
+        ("GET", "/ocr/v1/jobs/{{ $json.jobId }}/internals"),
+        ("DELETE", "/ocr/v1/jobs/{{ $json.jobId }}"),  # existing path, method not in the contract
+        ("GET", "/billing/v1/invoices"),
+    ],
+)
+def test_n8n_workflow_checker_rejects_paths_and_methods_outside_the_contracts(method: str, path: str) -> None:
+    workflow = {"nodes": [_http_node("Off contract", URL_PREFIX + path, method)], "connections": {}}
+    assert any("not an operation of the contracts" in p for p in check_workflow(workflow))
+
+
+@pytest.mark.req("REQ-FLOW-023")
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/ocr/v1/jobs"),
+        ("GET", "/ocr/v1/jobs/{{ $('GET Poll OCR Job').item.json.jobId }}/results"),
+        ("GET", "/flows/v1/runs/{{ $json.jobId }}"),
+        ("POST", "/extraction/v1/jobs/{{ $json.jobId }}/validations"),
+    ],
+)
+def test_n8n_workflow_checker_accepts_contract_operations(method: str, path: str) -> None:
+    workflow = {"nodes": [_http_node("In contract", URL_PREFIX + path, method)], "connections": {}}
+    assert check_workflow(workflow) == []
+
+
+@pytest.mark.req("REQ-FLOW-023")
+@pytest.mark.parametrize("node_type", ["n8n-nodes-base.code", "n8n-nodes-base.function", "n8n-nodes-base.ssh"])
+def test_n8n_workflow_checker_rejects_code_and_shell_nodes(node_type: str) -> None:
+    workflow = {"nodes": [{"name": "Escape hatch", "type": node_type, "parameters": {}}], "connections": {}}
+    assert any("forbidden type" in p for p in check_workflow(workflow))
+
+
+@pytest.mark.req("REQ-FLOW-023")
+@pytest.mark.parametrize("credential", [None, "personal-token"])
+def test_n8n_workflow_checker_requires_the_dga_api_credential(credential: str | None) -> None:
+    node = _http_node("No service account", URL_PREFIX + "/ocr/v1/jobs", "POST", credential)
+    workflow = {"nodes": [node], "connections": {}}
+    assert any(CREDENTIAL_NAME in p for p in check_workflow(workflow))
