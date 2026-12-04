@@ -51,6 +51,7 @@ dev = [
     "import-linter>=2.0",
     "pyyaml>=6.0",
     "jsonref>=1.1",
+    "jsonschema>=4.23",
     "pre-commit>=3.7",
     "pip-audit>=2.7",
 ]

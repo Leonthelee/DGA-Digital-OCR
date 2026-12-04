@@ -1,0 +1,132 @@
+# HELP python_gc_objects_collected_total Objects collected during gc
+# TYPE python_gc_objects_collected_total counter
+python_gc_objects_collected_total{generation="0"} 11413.0
+python_gc_objects_collected_total{generation="1"} 1118.0
+python_gc_objects_collected_total{generation="2"} 110.0
+# HELP python_gc_objects_uncollectable_total Uncollectable objects found during GC
+# TYPE python_gc_objects_uncollectable_total counter
+python_gc_objects_uncollectable_total{generation="0"} 0.0
+python_gc_objects_uncollectable_total{generation="1"} 0.0
+python_gc_objects_uncollectable_total{generation="2"} 0.0
+# HELP python_gc_collections_total Number of times this generation was collected
+# TYPE python_gc_collections_total counter
+python_gc_collections_total{generation="0"} 388.0
+python_gc_collections_total{generation="1"} 35.0
+python_gc_collections_total{generation="2"} 3.0
+# HELP python_info Python platform information
+# TYPE python_info gauge
+python_info{implementation="CPython",major="3",minor="12",patchlevel="13",version="3.12.13"} 1.0
+# HELP http_requests_total Total HTTP requests
+# TYPE http_requests_total counter
+http_requests_total{method="GET",route="/healthz/liveness",status="200"} 1.0
+http_requests_total{method="GET",route="/ocr/v1/healthz/readiness",status="200"} 79.0
+http_requests_total{method="POST",route="/ocr/v1/jobs",status="202"} 612.0
+http_requests_total{method="GET",route="/ocr/v1/jobs/{jobId}",status="200"} 2709.0
+http_requests_total{method="GET",route="/ocr/v1/jobs/{jobId}/results",status="200"} 320.0
+http_requests_total{method="POST",route="/ocr/v1/jobs",status="422"} 77.0
+http_requests_total{method="POST",route="/ocr/v1/jobs",status="401"} 77.0
+http_requests_total{method="GET",route="/ocr/v1/healthz/readiness",status="503"} 2.0
+# HELP http_requests_created Total HTTP requests
+# TYPE http_requests_created gauge
+http_requests_created{method="GET",route="/healthz/liveness",status="200"} 1.7963433158588505e+09
+http_requests_created{method="GET",route="/ocr/v1/healthz/readiness",status="200"} 1.7963433158764286e+09
+http_requests_created{method="POST",route="/ocr/v1/jobs",status="202"} 1.796343331718527e+09
+http_requests_created{method="GET",route="/ocr/v1/jobs/{jobId}",status="200"} 1.7963433317214947e+09
+http_requests_created{method="GET",route="/ocr/v1/jobs/{jobId}/results",status="200"} 1.7963433322446315e+09
+http_requests_created{method="POST",route="/ocr/v1/jobs",status="422"} 1.7963433342593443e+09
+http_requests_created{method="POST",route="/ocr/v1/jobs",status="401"} 1.7963433342609766e+09
+http_requests_created{method="GET",route="/ocr/v1/healthz/readiness",status="503"} 1.79634339563965e+09
+# HELP http_request_duration_seconds HTTP request duration in seconds
+# TYPE http_request_duration_seconds histogram
+http_request_duration_seconds_bucket{le="0.005",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.01",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.025",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.05",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.075",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.1",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.25",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.5",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="0.75",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="1.0",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="2.5",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="5.0",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="7.5",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="10.0",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_bucket{le="+Inf",method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_count{method="GET",route="/healthz/liveness"} 1.0
+http_request_duration_seconds_sum{method="GET",route="/healthz/liveness"} 0.0020265000057406723
+http_request_duration_seconds_bucket{le="0.005",method="GET",route="/ocr/v1/healthz/readiness"} 64.0
+http_request_duration_seconds_bucket{le="0.01",method="GET",route="/ocr/v1/healthz/readiness"} 73.0
+http_request_duration_seconds_bucket{le="0.025",method="GET",route="/ocr/v1/healthz/readiness"} 79.0
+http_request_duration_seconds_bucket{le="0.05",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="0.075",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="0.1",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="0.25",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="0.5",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="0.75",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="1.0",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="2.5",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="5.0",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="7.5",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="10.0",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_bucket{le="+Inf",method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_count{method="GET",route="/ocr/v1/healthz/readiness"} 81.0
+http_request_duration_seconds_sum{method="GET",route="/ocr/v1/healthz/readiness"} 0.4126053999934811
+http_request_duration_seconds_bucket{le="0.005",method="POST",route="/ocr/v1/jobs"} 248.0
+http_request_duration_seconds_bucket{le="0.01",method="POST",route="/ocr/v1/jobs"} 285.0
+http_request_duration_seconds_bucket{le="0.025",method="POST",route="/ocr/v1/jobs"} 533.0
+http_request_duration_seconds_bucket{le="0.05",method="POST",route="/ocr/v1/jobs"} 761.0
+http_request_duration_seconds_bucket{le="0.075",method="POST",route="/ocr/v1/jobs"} 764.0
+http_request_duration_seconds_bucket{le="0.1",method="POST",route="/ocr/v1/jobs"} 765.0
+http_request_duration_seconds_bucket{le="0.25",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="0.5",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="0.75",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="1.0",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="2.5",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="5.0",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="7.5",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="10.0",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_bucket{le="+Inf",method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_count{method="POST",route="/ocr/v1/jobs"} 766.0
+http_request_duration_seconds_sum{method="POST",route="/ocr/v1/jobs"} 13.296917399886297
+http_request_duration_seconds_bucket{le="0.005",method="GET",route="/ocr/v1/jobs/{jobId}"} 2688.0
+http_request_duration_seconds_bucket{le="0.01",method="GET",route="/ocr/v1/jobs/{jobId}"} 2702.0
+http_request_duration_seconds_bucket{le="0.025",method="GET",route="/ocr/v1/jobs/{jobId}"} 2705.0
+http_request_duration_seconds_bucket{le="0.05",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="0.075",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="0.1",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="0.25",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="0.5",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="0.75",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="1.0",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="2.5",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="5.0",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="7.5",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="10.0",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_bucket{le="+Inf",method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_count{method="GET",route="/ocr/v1/jobs/{jobId}"} 2709.0
+http_request_duration_seconds_sum{method="GET",route="/ocr/v1/jobs/{jobId}"} 4.053532198216999
+http_request_duration_seconds_bucket{le="0.005",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 288.0
+http_request_duration_seconds_bucket{le="0.01",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 315.0
+http_request_duration_seconds_bucket{le="0.025",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 318.0
+http_request_duration_seconds_bucket{le="0.05",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="0.075",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="0.1",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="0.25",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="0.5",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="0.75",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="1.0",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="2.5",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="5.0",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="7.5",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="10.0",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_bucket{le="+Inf",method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_count{method="GET",route="/ocr/v1/jobs/{jobId}/results"} 320.0
+http_request_duration_seconds_sum{method="GET",route="/ocr/v1/jobs/{jobId}/results"} 1.1416822996397968
+# HELP http_request_duration_seconds_created HTTP request duration in seconds
+# TYPE http_request_duration_seconds_created gauge
+http_request_duration_seconds_created{method="GET",route="/healthz/liveness"} 1.7963433158588505e+09
+http_request_duration_seconds_created{method="GET",route="/ocr/v1/healthz/readiness"} 1.7963433158764286e+09
+http_request_duration_seconds_created{method="POST",route="/ocr/v1/jobs"} 1.796343331718527e+09
+http_request_duration_seconds_created{method="GET",route="/ocr/v1/jobs/{jobId}"} 1.7963433317214947e+09
+http_request_duration_seconds_created{method="GET",route="/ocr/v1/jobs/{jobId}/results"} 1.7963433322446315e+09

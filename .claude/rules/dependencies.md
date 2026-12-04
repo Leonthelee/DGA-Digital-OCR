@@ -33,7 +33,7 @@ paths:
 `domains/` imports none except standard library and `structlog`. `core/` imports no frameworks or drivers. Enforced by `lint-imports` (`pyproject.toml`).
 
 ## Development tools
-`pytest`, `pytest-asyncio`, `pytest-mock`, `pytest-cov`, `testcontainers`, `ruff` (lint **and** format), `mypy`, `import-linter`, `pyyaml`, `jsonref`. Manager: **`uv`**.
+`pytest`, `pytest-asyncio`, `pytest-mock`, `pytest-cov`, `testcontainers`, `ruff` (lint **and** format), `mypy`, `import-linter`, `pyyaml`, `jsonref`, `jsonschema`. Manager: **`uv`**.
 
 ## Forbidden
 | Do not use | Use instead |
