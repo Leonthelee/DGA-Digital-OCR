@@ -13,7 +13,7 @@
 [![ISO 27001](https://img.shields.io/badge/Controles-ISO%2FIEC%2027001%3A2022%20mapeados-success.svg)](SECURITY.md)
 
 <p align="center">
-  <b>Repositorio privado · aún no apto para producción.</b><br>
+  <b>Repositorio público · en desarrollo activo (aún no apto para producción).</b><br>
   <i>Revisa cada escaneo contra el Procedimiento de Digitalización Documental de la DGA, agrega una capa de texto en español, demuestra que las imágenes de las páginas quedan idénticas byte a byte y entrega un PDF/A-2b para el Ministro de Fe.</i>
 </p>
 
@@ -31,7 +31,7 @@ El Procedimiento de Digitalización Documental de la DGA (`specs/inputs/procedim
 captura (Oficina de Partes) → DGA DIGITAL OCR (controles + OCR + PDF/A) → control de calidad → FEA → repositorio (Alfresco)
 ```
 
-- **Estado actual:** **`v0.1.0`**. El dominio `ocr` está implementado y pasan **398 pruebas**: 383 unitarias y de integración, 4 con los programas de OCR reales y 11 de punta a punta contra el stack de compose. Los dominios `flows`, `vision` y `extraction` están **diseñados y aprobados** (2026-12-03), sin implementar.
+- **Estado actual:** **`v0.1.0`** en evolución hacia Fase C. Los dominios `ocr` y `flows` están implementados en `main`; los dominios `vision` y `extraction` están **diseñados y aprobados** (2026-12-03), pendientes de implementación.
 - **Qué no hace (a propósito):** nunca cambia una imagen de página (no endereza, no limpia, no recomprime), nunca firma, nunca aprueba el control de calidad y nunca sube al repositorio. Un PDF que ya trae firma se rechaza, porque el OCR debe ir antes de la FEA.
 
 ---
@@ -48,7 +48,8 @@ captura (Oficina de Partes) → DGA DIGITAL OCR (controles + OCR + PDF/A) → co
 - **Swagger:** `http://localhost:8006/ocr/v1/docs`.
 - **Errores:** RFC 9457 `application/problem+json`, códigos `OCR-{HTTP}-{secuencia}` (`specs/design/ocr/errors.md`).
 - **Salud y métricas:** `/healthz/liveness`, `/healthz/readiness` · métricas en `/metrics`.
-- **Diseñadas, aún sin servir:** `/flows/v1`, `/vision/v1`, `/extraction/v1`.
+- **Servicios activos:** `/ocr/v1` y `/flows/v1` (contratos de nodos, versiones de flujos con cuatro ojos y manifiestos en `/flows/v1/docs`).
+- **Diseñadas, aún sin servir:** `/vision/v1`, `/extraction/v1`.
 
 ---
 
@@ -161,6 +162,12 @@ flowchart TD
 - **El texto del HTR y las propuestas de la IA van solo al JSON, nunca al PDF.** Cada propuesta de la IA debe citar textualmente su evidencia.
 - **n8n** orquesta desde fuera y usa solo la API pública.
 
+### Orquestación externa en n8n (REQ-FLOW-023)
+
+El flujo exportado en [`orchestration/n8n/ocr-digitalization.json`](orchestration/n8n/ocr-digitalization.json) (documentado en [`orchestration/n8n/README.md`](orchestration/n8n/README.md)) ejecuta el ciclo completo usando únicamente `$env.DGA_API_BASE_URL` y la credencial `dga-api`, sin acceso directo a bases de datos ni `pinData`:
+
+![Flujo de orquestación n8n](docs/assets/n8n-ocr-digitalization-flow.svg)
+
 ---
 
 ## 📐 Estándares de ingeniería y trazabilidad
@@ -248,8 +255,8 @@ La CI corre los mismos controles (`.github/workflows/ci.yml`).
 
 ## 🚀 Próximos pasos
 
-1. **Fase B:** specs de implementación de `flows`, `vision`, `extraction` y del cambio 3 de `ocr` (en curso).
-2. **Fase C:** motor de flujos con dos modos, nodo YOLO, nodos HTR (Kraken) e IA (Mistral), registro en MongoDB y workflows de n8n.
+1. **Fase B:** specs de implementación de `flows`, `vision`, `extraction` y del cambio 3 de `ocr` (completadas).
+2. **Fase C:** motor de flujos (`flows`, ya en `main`), orquestación en `orchestration/n8n/`, nodo YOLO (`vision`), nodos HTR (Kraken) e IA (Mistral) y registro en MongoDB (`extraction`).
 3. Etiquetar en local (Label Studio) unas 1.500 páginas y 5.000 líneas manuscritas, y entrenar los primeros modelos.
 4. **Antes de producción:**
    - decidir quién valida los scopes (hoy no hay BFF delante);
@@ -292,7 +299,7 @@ Cada cambio asistido queda registrado en `git log` con su línea `Co-Authored-By
 
 ## 📄 Licencia y avisos
 
-Repositorio privado; no se otorga ninguna licencia. La estructura del servicio deriva de una plantilla interna de servicios; confirma sus términos antes de cualquier distribución.
+Aún no se otorga una licencia explícita de código abierto; confirma los términos de distribución antes de reutilizarlo en producción. La estructura del servicio deriva de una plantilla interna de servicios; confirma sus términos antes de cualquier distribución.
 
 **Dependencias principales**
 - FastAPI, Pydantic, SQLAlchemy, asyncpg, Alembic y structlog (MIT/BSD).

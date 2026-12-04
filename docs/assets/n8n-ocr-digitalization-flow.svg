@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 560" width="1280" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">DGA Digital OCR - n8n External Orchestration Workflow (REQ-FLOW-023)</title>
+  <desc id="desc">Exported n8n workflow diagram calling only public DGA-Digital-OCR HTTP endpoints via $env.DGA_API_BASE_URL and the dga-api bearer credential.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#273142"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c8da6"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#22c55e"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1280" height="560" rx="12" fill="#131922"/>
+  <rect width="1280" height="560" rx="12" fill="url(#grid)"/>
+
+  <!-- Header Bar -->
+  <rect x="0" y="0" width="1280" height="58" rx="12" fill="#1a2230"/>
+  <rect x="0" y="46" width="1280" height="12" fill="#1a2230"/>
+  <line x1="0" y1="58" x2="1280" y2="58" stroke="#2c374b" stroke-width="1"/>
+  <rect x="24" y="16" width="26" height="26" rx="6" fill="#ff6d5a"/>
+  <text x="37" y="34" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" fill="#ffffff">n8n</text>
+  <text x="64" y="34" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="700" fill="#f1f5f9">DGA Digital OCR - Document Digitalization Flow</text>
+  <rect x="750" y="16" width="250" height="26" rx="13" fill="#0f291e" stroke="#22c55e" stroke-width="1"/>
+  <text x="875" y="33" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="11.5" fill="#86efac">base: $env.DGA_API_BASE_URL</text>
+  <rect x="1014" y="16" width="150" height="26" rx="13" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
+  <text x="1089" y="33" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="11.5" fill="#7dd3fc">cred: dga-api</text>
+  <rect x="1176" y="16" width="84" height="26" rx="13" fill="#2e1d3d" stroke="#a855f7" stroke-width="1"/>
+  <text x="1218" y="33" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="11.5" fill="#e9d5ff">REQ-FLOW-023</text>
+
+  <!-- Edges -->
+  <!-- Manual Trigger -> Prepare Key -->
+  <path d="M 164 230 L 204 230" fill="none" stroke="#7c8da6" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- Prepare Key -> POST Create OCR Job -->
+  <path d="M 354 230 L 394 230" fill="none" stroke="#7c8da6" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- POST Create -> Wait -->
+  <path d="M 564 230 L 604 230" fill="none" stroke="#7c8da6" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- Wait -> GET Poll -->
+  <path d="M 734 230 L 774 230" fill="none" stroke="#7c8da6" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- GET Poll -> Is Terminal -->
+  <path d="M 934 230 L 974 230" fill="none" stroke="#7c8da6" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- Loop False (Wait) -->
+  <path d="M 1034 274 L 1034 328 L 669 328 L 669 276" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow-amber)"/>
+  <rect x="802" y="316" width="110" height="20" rx="10" fill="#2a2112" stroke="#f59e0b" stroke-width="1"/>
+  <text x="857" y="330" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="600" fill="#fcd34d">false (poll)</text>
+  <!-- Terminal True -> GET Flow Run Manifest -->
+  <path d="M 1094 230 L 1134 230 L 1134 395 L 610 395 L 610 420" fill="none" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="1102" y="294" width="64" height="20" rx="10" fill="#0f291e" stroke="#22c55e" stroke-width="1"/>
+  <text x="1134" y="308" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="600" fill="#86efac">true</text>
+  <!-- Manifest -> Is Completed -->
+  <path d="M 700 462 L 748 462" fill="none" stroke="#7c8da6" stroke-width="2" marker-end="url(#arrow)"/>
+  <!-- Completed True -> Results + Extraction -->
+  <path d="M 888 448 L 930 448 L 930 416 L 970 416" fill="none" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <path d="M 930 448 L 930 492 L 970 492" fill="none" stroke="#22c55e" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="909" y="438" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" font-weight="700" fill="#86efac">ok</text>
+  <!-- Completed False -> Report Rejection/Failure -->
+  <path d="M 818 504 L 818 528 L 350 528 L 350 480" fill="none" stroke="#ef4444" stroke-width="2" marker-end="url(#arrow-red)"/>
+  <text x="584" y="521" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="600" fill="#fca5a5">rejected / failed</text>
+
+  <!-- Node 1: Manual Trigger -->
+  <g transform="translate(34, 186)">
+    <rect width="130" height="88" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+    <rect width="130" height="24" rx="12" fill="#ff6d5a"/>
+    <rect y="12" width="130" height="12" fill="#ff6d5a"/>
+    <text x="65" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">TRIGGER</text>
+    <text x="65" y="48" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Manual Trigger</text>
+    <text x="65" y="68" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#94a3b8">PDF + hashSha256</text>
+  </g>
+
+  <!-- Node 2: Prepare Idempotency Key -->
+  <g transform="translate(204, 186)">
+    <rect width="150" height="88" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+    <rect width="150" height="24" rx="12" fill="#6366f1"/>
+    <rect y="12" width="150" height="12" fill="#6366f1"/>
+    <text x="75" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">SET</text>
+    <text x="75" y="47" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Prepare Idem Key</text>
+    <text x="75" y="68" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#94a3b8">crypto.randomUUID()</text>
+  </g>
+
+  <!-- Node 3: POST Create OCR Job -->
+  <g transform="translate(394, 186)">
+    <rect width="170" height="88" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect width="170" height="24" rx="12" fill="#0284c7"/>
+    <rect y="12" width="170" height="12" fill="#0284c7"/>
+    <text x="85" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">HTTP POST · dga-api</text>
+    <text x="85" y="47" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Create OCR Job</text>
+    <text x="85" y="67" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#7dd3fc">/ocr/v1/jobs (202)</text>
+  </g>
+
+  <!-- Node 4: Wait -->
+  <g transform="translate(604, 186)">
+    <rect width="130" height="88" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+    <rect width="130" height="24" rx="12" fill="#8b5cf6"/>
+    <rect y="12" width="130" height="12" fill="#8b5cf6"/>
+    <text x="65" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">WAIT</text>
+    <text x="65" y="47" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Wait Before Poll</text>
+    <text x="65" y="67" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#94a3b8">2 seconds</text>
+  </g>
+
+  <!-- Node 5: GET Poll OCR Job -->
+  <g transform="translate(774, 186)">
+    <rect width="160" height="88" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect width="160" height="24" rx="12" fill="#0284c7"/>
+    <rect y="12" width="160" height="12" fill="#0284c7"/>
+    <text x="80" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">HTTP GET · dga-api</text>
+    <text x="80" y="47" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Poll OCR Job</text>
+    <text x="80" y="67" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#7dd3fc">/ocr/v1/jobs/{jobId}</text>
+  </g>
+
+  <!-- Node 6: Is Job Terminal? -->
+  <g transform="translate(974, 186)">
+    <rect width="120" height="88" rx="12" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+    <rect width="120" height="24" rx="12" fill="#16a34a"/>
+    <rect y="12" width="120" height="12" fill="#16a34a"/>
+    <text x="60" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">IF</text>
+    <text x="60" y="47" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Terminal?</text>
+    <text x="60" y="67" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="9.5" fill="#94a3b8">done/rej/fail</text>
+  </g>
+
+  <!-- Node 7: GET Flow Run Manifest -->
+  <g transform="translate(520, 420)">
+    <rect width="180" height="84" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+    <rect width="180" height="24" rx="12" fill="#0284c7"/>
+    <rect y="12" width="180" height="12" fill="#0284c7"/>
+    <text x="90" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">HTTP GET · dga-api</text>
+    <text x="90" y="46" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Flow Run Manifest</text>
+    <text x="90" y="66" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#7dd3fc">/flows/v1/runs/{jobId}</text>
+  </g>
+
+  <!-- Node 8: Is Job Completed? -->
+  <g transform="translate(748, 420)">
+    <rect width="140" height="84" rx="12" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+    <rect width="140" height="24" rx="12" fill="#16a34a"/>
+    <rect y="12" width="140" height="12" fill="#16a34a"/>
+    <text x="70" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">IF</text>
+    <text x="70" y="46" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Completed?</text>
+    <text x="70" y="66" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#94a3b8">state == completed</text>
+  </g>
+
+  <!-- Node 9: GET OCR PDF/A Result -->
+  <g transform="translate(970, 382)">
+    <rect width="270" height="66" rx="10" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+    <rect width="270" height="22" rx="10" fill="#0f766e"/>
+    <rect y="11" width="270" height="11" fill="#0f766e"/>
+    <text x="135" y="15" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" font-weight="700" fill="#ffffff">HTTP GET · PDF/A-2b</text>
+    <text x="135" y="40" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">GET OCR PDF/A Result</text>
+    <text x="135" y="56" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#86efac">/ocr/v1/jobs/{jobId}/results</text>
+  </g>
+
+  <!-- Node 10: GET Extraction Record -->
+  <g transform="translate(970, 458)">
+    <rect width="270" height="66" rx="10" fill="#1e293b" stroke="#22c55e" stroke-width="1.5"/>
+    <rect width="270" height="22" rx="10" fill="#0f766e"/>
+    <rect y="11" width="270" height="11" fill="#0f766e"/>
+    <text x="135" y="15" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10" font-weight="700" fill="#ffffff">HTTP GET · JSON RECORD</text>
+    <text x="135" y="40" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">GET Extraction Record</text>
+    <text x="135" y="56" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#86efac">/extraction/v1/jobs/{jobId}</text>
+  </g>
+
+  <!-- Node 11: Report Rejection or Failure -->
+  <g transform="translate(220, 398)">
+    <rect width="240" height="82" rx="12" fill="#1e293b" stroke="#ef4444" stroke-width="1.5"/>
+    <rect width="240" height="24" rx="12" fill="#dc2626"/>
+    <rect y="12" width="240" height="12" fill="#dc2626"/>
+    <text x="120" y="16" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" fill="#ffffff">SET · ERROR BRANCH</text>
+    <text x="120" y="46" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" font-weight="700" fill="#f8fafc">Report Rejection / Failure</text>
+    <text x="120" y="66" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10" fill="#fca5a5">jobId, state, reasons, manifest</text>
+  </g>
+
+  <!-- Footer Guardrails Caption -->
+  <rect x="24" y="82" width="1232" height="44" rx="8" fill="#182130" stroke="#2c374b" stroke-width="1"/>
+  <text x="42" y="108" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="12" fill="#cbd5e1">
+    <tspan font-weight="700" fill="#f8fafc">Guardrails (test_n8n_workflows.py):</tspan> Public API prefixes only (/ocr/v1/, /flows/v1/, /vision/v1/, /extraction/v1/)  ·  No DB/shell nodes  ·  No pinData  ·  No literal tokens
+  </text>
+</svg>
