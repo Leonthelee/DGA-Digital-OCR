@@ -721,6 +721,7 @@ queue = [
 dev = [
     { name = "import-linter" },
     { name = "jsonref" },
+    { name = "jsonschema" },
     { name = "mypy" },
     { name = "pip-audit" },
     { name = "pre-commit" },
@@ -764,6 +765,7 @@ provides-extras = ["cache", "queue"]
 dev = [
     { name = "import-linter", specifier = ">=2.0" },
     { name = "jsonref", specifier = ">=1.1" },
+    { name = "jsonschema", specifier = ">=4.23" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pip-audit", specifier = ">=2.7" },
     { name = "pre-commit", specifier = ">=3.7" },

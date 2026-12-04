@@ -75,7 +75,11 @@ class OcrLoadUser(HttpUser):
                 body = poll_resp.json()
                 state = body.get("state")
                 if state == "completed":
-                    return str(body.get("outputHashSha256") or "")
+                    output_hash = body.get("outputHashSha256")
+                    if not isinstance(output_hash, str) or not output_hash:
+                        poll_resp.failure("Completed job response missing non-empty outputHashSha256")
+                        return None
+                    return output_hash
                 if state in {"rejected", "failed"}:
                     poll_resp.failure(f"Job ended in {state}: {body.get('reasons')}")
                     return None
@@ -102,7 +106,7 @@ class OcrLoadUser(HttpUser):
                 dl_resp.failure(f"Unexpected content-type: {dl_resp.headers.get('content-type')}")
             elif not dl_resp.headers.get("Repr-Digest"):
                 dl_resp.failure("Missing Repr-Digest header")
-            elif expected_hash and hashlib.sha256(dl_resp.content).hexdigest() != expected_hash:
+            elif hashlib.sha256(dl_resp.content).hexdigest() != expected_hash:
                 dl_resp.failure("Downloaded PDF SHA-256 mismatch")
 
     @task(5)
