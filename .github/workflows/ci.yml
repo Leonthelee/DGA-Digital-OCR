@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv export --no-dev --no-hashes -o requirements.txt
+      - run: uv export --no-dev --no-hashes --extra cpu -o requirements.txt
       - run: docker build --target test -t dga-ocr:test .
       - run: docker run --rm dga-ocr:test
 
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
-      - run: uv export --no-dev --no-hashes -o requirements.txt
+      - run: uv export --no-dev --no-hashes --extra cpu -o requirements.txt
       - run: docker compose up -d --wait --build
       - run: uv run pytest tests/e2e -m e2e -q
       - if: always()

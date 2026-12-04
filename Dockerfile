@@ -46,6 +46,7 @@ COPY ./pyproject.toml ./pyproject.toml
 COPY ./tests ./tests
 COPY ./specs ./specs
 COPY ./scripts ./scripts
+# training/ holds only a placeholder until vision task 10 adds the tools.
 COPY ./training ./training
 USER 10001
 CMD ["pytest", "-p", "no:cacheprovider", "-m", "ocr_tools", "-q", "tests/integration/repositories/ocr/test_pdf_tools.py"]
