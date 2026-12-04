@@ -36,6 +36,7 @@ from src.domains.ocr.services.get_ocr_job import GetOcrJob
 from src.domains.ocr.services.get_ocr_job_result import GetOcrJobResult
 from src.domains.ocr.services.housekeeping import ClearWorkFolder, PurgeExpiredResults, RecoverUnfinishedJobs
 from src.domains.ocr.services.process_next_job import ProcessNextJob
+from src.domains.vision.services.get_vision_annotations import GetVisionAnnotations
 from src.infrastructure.datasources import postgres
 from src.infrastructure.datasources.clamd import ClamdClient
 from src.repositories.flows.disk_file_hasher import DiskFileHasher
@@ -48,6 +49,7 @@ from src.repositories.ocr.ocrmypdf_engine import OcrmypdfEngine
 from src.repositories.ocr.pikepdf_inspector import PikepdfInspector
 from src.repositories.ocr.postgres_jobs import PostgresJobRepository
 from src.repositories.ocr.verapdf_validator import VerapdfValidator
+from src.repositories.vision.postgres_annotations import PostgresAnnotationRepository
 
 
 def _now() -> datetime:
@@ -298,6 +300,19 @@ def get_run_flow() -> RunFlow:
         runners=get_node_runners(),
         clock=_now,
         grace_seconds=get_settings().flows_node_grace_seconds,
+    )
+
+
+# ---- vision --------------------------------------------------------------------------------------------------------
+@lru_cache
+def get_annotation_repository() -> PostgresAnnotationRepository:
+    return PostgresAnnotationRepository(postgres.session_factory(get_engine()), get_settings().retry_after_seconds)
+
+
+@lru_cache
+def get_get_vision_annotations() -> GetVisionAnnotations:
+    return GetVisionAnnotations(
+        runs=get_run_repository(), registry=get_contract_registry(), annotations=get_annotation_repository()
     )
 
 
