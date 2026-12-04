@@ -8,6 +8,7 @@ import sentry_sdk
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
+from src.adapters.flows.http.router import router as flows_router
 from src.adapters.ocr.http.router import router as ocr_router
 from src.container import (
     get_clear_work_folder,
@@ -21,6 +22,7 @@ from src.container import (
 )
 from src.core.logging import configure_logging, get_logger
 from src.core.settings import get_settings
+from src.domains.flows.errors import ERROR_PREFIX as FLOW_ERROR_PREFIX
 from src.domains.ocr.errors import ERROR_PREFIX as OCR_ERROR_PREFIX
 from src.infrastructure.background import run_periodically
 from src.infrastructure.http.domain_app import DomainRoute, create_domain_app, validate_domains
@@ -38,6 +40,13 @@ DOMAINS: list[DomainRoute] = [
         error_prefix=OCR_ERROR_PREFIX,
         router=ocr_router,
         title="OCR API",  # info.title and info.version of specs/design/ocr/openapi.yaml
+        api_version="1.0.0",
+    ),
+    DomainRoute(
+        name="flows",
+        error_prefix=FLOW_ERROR_PREFIX,
+        router=flows_router,
+        title="Flows API",  # info.title and info.version of specs/design/flows/openapi.yaml
         api_version="1.0.0",
     ),
 ]

@@ -25,6 +25,13 @@ External programs:
 9. **Owner, 2026-12-03:** the records live in a new MongoDB database of this service, with its own user (§16).
 10. **Owner, 2026-12-03:** HTR weights are acceptable when the character error rate on the test split is at most 15% for `handwriting` and 25% for `oldHandwriting` (REQ-EXT-019, §16).
 11. **Owner, 2026-12-03:** about 5,000 lines are labeled with their text (about 3,000 `oldHandwriting`, 2,000 `handwriting`) from the 1,500 pages of the vision dataset, with the same split by file (§16).
+12. **Owner, 2026-12-03:** the HTR engine is Kraken `>=7.2,<8` (verified to resolve on Python 3.13 with the pinned PyTorch) through its current recognition API, not the deprecated `rpred.mm_rpred` (§18).
+13. **Owner, 2026-12-03:** the evidence check normalizes Unicode (NFC) and whitespace on both sides, keeping case and accents, and drops only the proposal without valid evidence (REQ-EXT-006, §18).
+14. **Owner, 2026-12-03:** the stub of the language model is a compose service `llm` built from `tests/fixtures/extraction/llm_stub/` (§18).
+15. **Owner, 2026-12-03:** the real models run with the override file `docker-compose.gpu.yml`, which builds the CUDA image, reserves the GPU and replaces `llm` with Ollama (§18).
+16. **Owner, 2026-12-03:** the operator creates the Ollama model from the pinned file (`Modelfile` with `FROM` the pinned file) and records its digest; the node compares the digest Ollama reports with the recorded one (REQ-EXT-007, §18).
+17. **Owner, 2026-12-03:** the test weights are rebuilt by script and checked against a committed SHA-256; if CI cannot reproduce it, the synthetic weights file itself is committed (§18).
+18. **Owner, 2026-12-03:** a person who validates may add a field the machine did not propose; it is recorded as given by the person, with no evidence (REQ-EXT-012, §18).
 
 ## Follow-ups outside the design
 | Follow-up | Owner | When | Related |

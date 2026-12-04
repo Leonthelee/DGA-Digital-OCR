@@ -9,9 +9,11 @@ Design specs are segmented for people; implementation specs have a free layout c
 agent, so only coverage is checked here, not file names. Ignores specs/design/_template.
 """
 
+import importlib.util
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import yaml
 
@@ -71,11 +73,28 @@ def check_traceability(root: Path) -> list[str]:
     return [problem for design in domains for problem in check_domain(root, design, tests_text)]
 
 
+def _in_progress() -> ModuleType:
+    """`scripts/in_progress.py`, loaded by path so the script works both as a command and imported by a test."""
+    spec = importlib.util.spec_from_file_location("in_progress", Path(__file__).with_name("in_progress.py"))
+    if spec is None or spec.loader is None:
+        raise ImportError("scripts/in_progress.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def blocking_and_pending(root: Path) -> tuple[list[str], list[str]]:
+    """(problems that fail, plus stale entries of the in-progress list; problems recorded as pending)."""
+    in_progress = _in_progress()
+    work = in_progress.load(root)
+    blocking, pending = in_progress.split(check_traceability(root), work)
+    stale = [p for p in in_progress.stale(work, in_progress.collect_done(root)) if "REQ-" in p or "domain '" in p]
+    return blocking + stale, pending
+
+
 def main() -> int:
-    problems = check_traceability(ROOT)
-    if problems:
-        print("Incomplete traceability:")
-        print("\n".join(f"  - {p}" for p in problems))
+    blocking, pending = blocking_and_pending(ROOT)
+    if _in_progress().report(blocking, pending, "Incomplete traceability:"):
         return 1
     print("Traceability OK.")
     return 0

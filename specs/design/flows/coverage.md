@@ -25,3 +25,4 @@ Every section of the input is accounted for here, so nothing it says is silently
 | HTR text only in the JSON, MongoDB for the JSON, local Mistral agent | flows-design-conversation.md §15 | requirement | elsewhere | `extraction` | |
 | Answers of the closing round of the two modes: router 30%, `mode` field of `ocr`; HTR, LLM, screen and MongoDB for `extraction` | flows-design-conversation.md §16 | rule | covered | `REQ-FLOW-021` | |
 | Starting values of `htr` and `aiAnalysis`, revised after the first evaluation | flows-design-conversation.md §17 | rule | covered | `dependencies.md` | |
+| Answers on the implementation questions of `extraction` and `vision` | flows-design-conversation.md §18 | rule | elsewhere | `extraction` | |

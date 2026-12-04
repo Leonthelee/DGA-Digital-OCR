@@ -197,6 +197,12 @@ relative_files = true
 show_missing = true
 
 [[tool.importlinter.contracts]]
+name = "flows is the base: it does not import the domains that run on it"
+type = "forbidden"
+source_modules = ["src.domains.flows"]
+forbidden_modules = ["src.domains.ocr"]
+
+[[tool.importlinter.contracts]]
 name = "only repositories use the PDF and OCR libraries"
 type = "forbidden"
 source_modules = ["src.adapters", "src.jobs", "src.infrastructure", "src.core", "src.domains"]

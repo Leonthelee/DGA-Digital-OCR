@@ -21,3 +21,4 @@ Every section of the input is accounted for here, so nothing it says is silently
 | Two modes: the `oldHandwriting` regions choose the mode; HTR, AI and the JSON belong to other domains | flows-design-conversation.md §15 | rule | elsewhere | `flows` | |
 | Answers of the closing round of the two modes (HTR, LLM, screen, MongoDB, router) | flows-design-conversation.md §16 | rule | elsewhere | `extraction` | |
 | Starting values of `htr` and `aiAnalysis` | flows-design-conversation.md §17 | rule | elsewhere | `flows` | |
+| GPU override file and test weights fallback | flows-design-conversation.md §18 | rule | covered | `dependencies.md` | |

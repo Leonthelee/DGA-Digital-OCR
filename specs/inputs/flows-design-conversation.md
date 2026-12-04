@@ -86,3 +86,12 @@ The owner asked for the same flow with two distinct modes: one for old handwritt
 
 ## 17. Answer of the owner, 2026-12-03 (last open question)
 - The first HTR and AI analysis contracts use `rasterDpi` 300, `minLineConfidence` 0.5 and `maxOutputTokens` 1024, revised after the first evaluation.
+
+## 18. Answers of the owner, 2026-12-03 (open questions of the implementation specs)
+- Kraken 7.2 was verified to resolve on Python 3.13; it is pinned `>=7.2,<8` and used through its current recognition API.
+- The evidence quotation is compared after normalizing Unicode and whitespace, keeping case and accents; a proposal without valid evidence is dropped alone.
+- The language model stub runs as a compose service `llm`.
+- The real models run with an override file `docker-compose.gpu.yml`.
+- The Ollama model is created from the pinned file and its digest is checked by the node.
+- Test weights are checked by SHA-256; if CI cannot reproduce them, the synthetic file is committed.
+- A person who validates may add a field the machine did not propose; it is recorded as given by the person.

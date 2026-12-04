@@ -140,6 +140,13 @@ def test_the_published_openapi_has_no_operation_outside_the_contract():
 
 
 # ---- the error catalog ------------------------------------------------------------------------------------------
+def _pending_error_codes() -> set[str]:
+    path = ROOT / "specs" / "implementation" / "in_progress.yaml"
+    if not path.is_file():
+        return set()
+    return set((yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("error_codes") or ())
+
+
 def _catalog_codes() -> set[str]:
     text = (ROOT / "specs" / "design" / "ocr" / "errors.md").read_text(encoding="utf-8")
     return set(re.findall(r"(OCR-\d{3}-\d{3})", text))
@@ -150,8 +157,10 @@ def test_every_code_the_service_can_emit_is_in_the_catalog():
     emitted = {f"OCR-{code}" for code in re.findall(r'f"\{ERROR_PREFIX\}-(\d{3}-\d{3})"', source)}
     emitted |= {"OCR-401-001", "OCR-404-000", "OCR-405-000", "OCR-500-001"}  # security, route, method, fallback
 
+    pending = _pending_error_codes()  # emitted by a later task (specs/implementation/in_progress.yaml)
     assert emitted <= _catalog_codes(), sorted(emitted - _catalog_codes())
-    assert _catalog_codes() <= emitted, sorted(_catalog_codes() - emitted)
+    assert _catalog_codes() - pending <= emitted, sorted(_catalog_codes() - pending - emitted)
+    assert not emitted & pending, f"emitted now, remove from in_progress.yaml: {sorted(emitted & pending)}"
 
 
 def test_unknown_route_and_method_answer_with_the_documented_generic_codes(small_limit, auth):

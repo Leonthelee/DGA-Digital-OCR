@@ -76,6 +76,17 @@ def _pages(path: Path) -> tuple[PageFacts, ...]:
     return tuple(pages)
 
 
+def _hash_image(image: Any, found: Counter[str], seen: set[tuple[int, int]]) -> None:  # noqa: ANN401  # a pikepdf Stream
+    found[hashlib.sha256(image.read_raw_bytes()).hexdigest()] += 1
+    # A soft mask or a stencil mask lives in its own stream and changes what the page shows, so it is part of the
+    # image. A /Mask array (colour-key masking) is plain numbers inside the dictionary and has no stream to hash.
+    for key in ("/SMask", "/Mask"):
+        mask = image.get(key)
+        if isinstance(mask, pikepdf.Stream) and mask.objgen not in seen:
+            seen.add(mask.objgen)
+            found[hashlib.sha256(mask.read_raw_bytes()).hexdigest()] += 1
+
+
 def _image_hashes(resources: Any, found: Counter[str], seen: set[tuple[int, int]]) -> None:  # noqa: ANN401
     for _, xobject in (resources.get("/XObject") or {}).items():
         key = xobject.objgen
@@ -83,7 +94,7 @@ def _image_hashes(resources: Any, found: Counter[str], seen: set[tuple[int, int]
             continue
         seen.add(key)
         if xobject.get("/Subtype") == pikepdf.Name.Image:
-            found[hashlib.sha256(xobject.read_raw_bytes()).hexdigest()] += 1
+            _hash_image(xobject, found, seen)
         elif xobject.get("/Subtype") == pikepdf.Name.Form:
             _image_hashes(xobject.get("/Resources") or {}, found, seen)
 
