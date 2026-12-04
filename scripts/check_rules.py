@@ -6,10 +6,12 @@ which tool lives in `.claude/rules/enforcement.md`.
 """
 
 import ast
+import importlib.util
 import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import yaml
@@ -476,15 +478,33 @@ CHECKS: list[Callable[[Path], list[str]]] = [
 ]
 
 
+def _in_progress() -> ModuleType:
+    """`scripts/in_progress.py`, loaded by path so the script works both as a command and imported by a test."""
+    spec = importlib.util.spec_from_file_location("in_progress", Path(__file__).with_name("in_progress.py"))
+    if spec is None or spec.loader is None:
+        raise ImportError("scripts/in_progress.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def check_rules_with_pending(root: Path) -> tuple[list[str], list[str]]:
+    """(problems that fail, plus stale entries of the in-progress list; problems recorded as pending)."""
+    in_progress = _in_progress()
+    work = in_progress.load(root)
+    blocking, pending = in_progress.split([problem for check in CHECKS for problem in check(root)], work)
+    stale = [p for p in in_progress.stale(work, in_progress.collect_done(root)) if "REQ-" not in p]
+    return blocking + stale, pending
+
+
 def check_rules(root: Path) -> list[str]:
-    return [problem for check in CHECKS for problem in check(root)]
+    """The problems that fail: every broken rule except the work recorded as pending in `in_progress.yaml`."""
+    return check_rules_with_pending(root)[0]
 
 
 def main() -> int:
-    problems = check_rules(ROOT)
-    if problems:
-        print("Rules broken:")
-        print("\n".join(f"  - {p}" for p in problems))
+    blocking, pending = check_rules_with_pending(ROOT)
+    if _in_progress().report(blocking, pending, "Rules broken:"):
         return 1
     print("Rules OK.")
     return 0

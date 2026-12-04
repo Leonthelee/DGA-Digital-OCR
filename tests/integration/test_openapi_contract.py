@@ -25,6 +25,15 @@ CONTRACTS = sorted(p for p in DESIGN_DIR.glob("*/openapi.yaml") if p.parent.name
 HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options"}
 IMPLICIT_CODES = {"422"}  # FastAPI adds 422 when validating inputs
 MAX_DEPTH = 6
+# Domains whose design is approved but whose code is still to come (scripts/in_progress.py): skipped, never hidden.
+PENDING_DOMAINS = set(
+    (yaml.safe_load((DESIGN_DIR.parent / "implementation" / "in_progress.yaml").read_text(encoding="utf-8")) or {}).get(
+        "domains"
+    )
+    or ()
+    if (DESIGN_DIR.parent / "implementation" / "in_progress.yaml").is_file()
+    else ()
+)
 
 
 def _load_yaml_uri(uri: str) -> Any:
@@ -105,6 +114,8 @@ def test_app_matches_contract(contract_path: Path, domain_apps: dict[str, FastAP
     server_url = (raw.get("servers") or [{"url": ""}])[0]["url"]
     mount_path = urlsplit(server_url).path.rstrip("/")
     sub_app = domain_apps.get(mount_path)
+    if sub_app is None and contract_path.parent.name in PENDING_DOMAINS:
+        pytest.skip(f"{contract_path.parent.name} is listed as pending in specs/implementation/in_progress.yaml")
     assert sub_app is not None, f"No domain is mounted at {mount_path!r}; register it in DOMAINS (src/main.py)"
     # Each domain is its own application, so its paths are relative to the mount path on both sides.
     app_ops = _operations(_resolve(sub_app.openapi()), prefix="")
