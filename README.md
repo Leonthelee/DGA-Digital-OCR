@@ -228,7 +228,7 @@ Requisitos: Docker y [`uv`](https://docs.astral.sh/uv/).
 ```bash
 # 1. Instalar y levantar el stack local
 uv sync
-uv export --no-dev --no-hashes -o requirements.txt
+uv export --no-dev --no-hashes --extra cpu -o requirements.txt
 docker compose up -d --wait --build
 
 # 2. Lint, tipos y capas

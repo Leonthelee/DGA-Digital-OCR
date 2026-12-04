@@ -1,4 +1,6 @@
-# Generate requirements.txt before building:  uv export --no-dev --no-hashes -o requirements.txt
+# Generate the build inputs before building:
+#   uv export --no-dev --no-hashes --extra cpu -o requirements.txt          (targets runtime and test)
+#   uv export --no-dev --no-hashes --extra gpu -o requirements-gpu.txt      (target gpu)
 # The OCR programs (Tesseract with Spanish data, Ghostscript for rasterizing pages, veraPDF) live in the image, so the
 # service never calls anything over the network to recognize or validate a document (security.md, Personal data 3).
 ARG BASE_IMAGE=python:3.13-slim-bookworm
@@ -10,7 +12,9 @@ FROM ${BASE_IMAGE} AS runtime
 
 ENV TZ=UTC \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    YOLO_OFFLINE=1 \
+    CUBLAS_WORKSPACE_CONFIG=:4096:8
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -22,7 +26,8 @@ RUN ln -s /opt/verapdf/verapdf /usr/local/bin/verapdf && verapdf --version
 
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# --no-deps: the export is fully pinned; without it pip would add the GUI opencv-python that ultralytics asks for
+RUN pip install --no-cache-dir --no-deps --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
 COPY ./src ./src
 COPY ./migrations ./migrations
 
@@ -40,5 +45,16 @@ RUN pip install --no-cache-dir "pytest>=8.3" "pytest-asyncio>=0.24" "pytest-mock
 COPY ./pyproject.toml ./pyproject.toml
 COPY ./tests ./tests
 COPY ./specs ./specs
+COPY ./scripts ./scripts
+# training/ holds only a placeholder until vision task 10 adds the tools.
+COPY ./training ./training
 USER 10001
 CMD ["pytest", "-p", "no:cacheprovider", "-m", "ocr_tools", "-q", "tests/integration/repositories/ocr/test_pdf_tools.py"]
+
+# GPU image: the runtime with the CUDA 12.6 build of PyTorch. The nvidia-*-cu12 libraries (libcudart.so.12 among them)
+# arrive as dependencies of the CUDA wheels, so this install must not use --no-deps.
+FROM runtime AS gpu
+USER root
+COPY requirements-gpu.txt .
+RUN pip install --no-cache-dir --force-reinstall --no-deps --extra-index-url https://download.pytorch.org/whl/cu126 -r requirements-gpu.txt
+USER 10001

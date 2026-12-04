@@ -17,6 +17,11 @@ dependencies = [
     "pikepdf>=9.0",
     "ocrmypdf>=16.0",
     "pillow>=10.4",
+    # Vision (repositories/vision and training only)
+    "pypdfium2>=5.15",  # renders pages and extracts text
+    "ultralytics>=8.4",  # YOLO detector (AGPL-3.0, see specs/design/vision/dependencies.md)
+    "numpy>=1.26",
+    "opencv-python-headless>=4.8",  # ultralytics asks for opencv-python (GUI libs); this build is what the image carries
     # Databases
     "sqlalchemy[asyncio]>=2.0",   # Postgres
     "alembic>=1.13",              # SQL migrations
@@ -39,6 +44,17 @@ queue = [
     "nats-py>=2.7",     # NATS JetStream client (see .claude/rules/jobs.md)
 ]
 
+# PyTorch comes from one of two indexes; exactly one of the extras is installed (see [tool.uv] conflicts).
+cpu = [
+    "torch>=2.14",
+    "torchvision>=0.29",
+]
+
+gpu = [
+    "torch>=2.14",
+    "torchvision>=0.29",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
@@ -58,6 +74,29 @@ dev = [
 
 [tool.uv]
 package = false
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
+# The image carries no GUI libraries: ultralytics asks for opencv-python, the headless build replaces it.
+override-dependencies = ["opencv-python; sys_platform == 'never'", "opencv-python-headless>=4.8"]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu126", extra = "gpu" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu126", extra = "gpu" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
 
 [tool.ruff]
 line-length = 120
@@ -89,6 +128,7 @@ ban-relative-imports = "all"  # absolute imports from `src` only
 "apscheduler".msg = "Use a Kubernetes CronJob (jobs.md)."
 "os.getenv".msg = "Read configuration only through src.core.settings (configuration.md)."
 "os.environ".msg = "Read configuration only through src.core.settings (configuration.md)."
+"pandas".msg = "Only a transitive dependency of ultralytics; never imported (dependencies.md)."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "ERA001"]
@@ -110,6 +150,8 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "ocr_tools: needs ocrmypdf, tesseract and verapdf; runs inside the test image",
+    "vision_tools: needs ultralytics, torch and pypdfium2; runs inside the test image",
+    "gpu: needs an NVIDIA GPU; skipped elsewhere with a visible reason",
     "req(id): requisito de la spec de diseño que cubre el test (ej. REQ-STA-001)",
     "integration: usa bases de datos reales o TestClient con la app",
     "e2e: prueba el sistema completo por HTTP",
@@ -201,11 +243,33 @@ show_missing = true
 name = "flows is the base: it does not import the domains that run on it"
 type = "forbidden"
 source_modules = ["src.domains.flows"]
-forbidden_modules = ["src.domains.ocr"]
+forbidden_modules = ["src.domains.ocr", "src.domains.vision"]
 
 [[tool.importlinter.contracts]]
 name = "only repositories use the PDF and OCR libraries"
 type = "forbidden"
 source_modules = ["src.adapters", "src.jobs", "src.infrastructure", "src.core", "src.domains"]
 forbidden_modules = ["pikepdf", "ocrmypdf", "PIL"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "node domains are independent"
+type = "independence"
+modules = ["src.domains.ocr", "src.domains.vision"]
+
+[[tool.importlinter.contracts]]
+name = "domain repositories are independent"
+type = "independence"
+modules = ["src.repositories.ocr", "src.repositories.flows", "src.repositories.vision"]
+
+[[tool.importlinter.contracts]]
+name = "domain adapters are independent"
+type = "independence"
+modules = ["src.adapters.ocr", "src.adapters.flows", "src.adapters.vision"]
+
+[[tool.importlinter.contracts]]
+name = "only repositories use the vision libraries"
+type = "forbidden"
+source_modules = ["src.adapters", "src.jobs", "src.infrastructure", "src.core", "src.domains"]
+forbidden_modules = ["ultralytics", "torch", "torchvision", "pypdfium2", "numpy", "cv2"]
 allow_indirect_imports = true
