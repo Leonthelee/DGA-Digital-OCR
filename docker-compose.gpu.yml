@@ -1,0 +1,15 @@
+# Build input of the gpu target: uv export --no-dev --no-hashes --extra gpu -o requirements-gpu.txt (git-ignored, generated first).
+# GPU variant of the local stack: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --wait
+# It overrides `app` only (a compose profile cannot change an existing service). `extraction` task 11 adds the Ollama
+# replacement of `llm` to this same file. Not read by check_rules.py.
+services:
+  app:
+    build:
+      target: gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

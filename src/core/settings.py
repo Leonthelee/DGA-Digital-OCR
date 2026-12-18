@@ -124,6 +124,9 @@ class Settings(BaseSettings):
     model_dir: str = "/models"
     flows_node_grace_seconds: float = Field(default=5.0, gt=0)
 
+    # Vision: when true, the detector node logs the device it runs on at startup (cpu or cuda).
+    vision_device_check: bool = False
+
     # Network and observability.
     cors_origins: str = ""  # comma separated list of allowed origins
     cors_origin_regex: str = ""
