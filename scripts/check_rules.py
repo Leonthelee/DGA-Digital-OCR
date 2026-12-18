@@ -28,7 +28,7 @@ OPERATION_VERBS = (
 SPANISH_CHARACTERS = re.compile("[áéíóúüñÁÉÍÓÚÜÑ¿¡]")
 ALLOWED_SPANISH = ("Dirección General de Aguas", "ClaveÚnica")
 FORBIDDEN_MODULE_NAMES = {"utils.py", "helpers.py", "common.py", "misc.py"}
-SNAKE_CASE = re.compile(r"^[a-z0-9_]+(\.[a-z]+)?$")
+SNAKE_CASE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9]+)?$")
 HARDCODED_TIMEOUT = re.compile(r"\btimeout\w*\s*=\s*\d|asyncio\.timeout\(\s*\d|anyio\.fail_after\(\s*\d")
 ERROR_ROW = re.compile(r"^\|\s*([A-Z]{2,5})-(\d{3})-(\d{3})\s*\|\s*(\d{3})\s*\|", re.MULTILINE)
 SUCCESS_CODES = {"get": {"200"}, "post": {"201", "202"}, "put": {"200", "204"}, "patch": {"200"}, "delete": {"204"}}
